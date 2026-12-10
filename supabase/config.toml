@@ -1,0 +1,47 @@
+project_id = "holafood-mobile"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "com.prm393.holafood://auth-callback"
+additional_redirect_urls = ["com.prm393.holafood://auth-callback"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+double_confirm_changes = true
+
+[auth.external.google]
+enabled = false
+# Enable only after configuring the independent project's Google OAuth client.
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+
+[storage]
+enabled = true
+file_size_limit = "50MiB"
+
+[functions.food-chat]
+verify_jwt = false
+# Handler verifies bearer against Auth; supports asymmetric JWT signing keys.
+
+[functions.admin-create-owner]
+verify_jwt = false
+# Handler verifies bearer AND active admin profile before service-role invitation.
