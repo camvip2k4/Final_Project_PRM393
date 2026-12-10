@@ -60,18 +60,18 @@ export function parseHistory(value: unknown): { role: "user" | "assistant"; cont
 }
 export function parseRecommendation(value: unknown, catalog: CatalogItem[]): { reply: string; restaurant_ids: string[] } {
   const body = record(value);
-  if (typeof body.reply !== "string" || !body.reply.trim() || body.reply.length > 4500 || !Array.isArray(body.restaurant_ids) || body.restaurant_ids.length > 5) throw new HttpError(502, "invalid_ai_response");
+  if (typeof body.reply !== "string" || !body.reply.trim() || !Array.isArray(body.restaurant_ids)) {
+    throw new HttpError(502, "invalid_ai_response");
+  }
   const permitted = new Set(catalog.map((item) => item.id));
   const ids: string[] = [];
   for (const id of body.restaurant_ids) {
-    if (!uuid(id) || !permitted.has(id) || ids.includes(id)) throw new HttpError(502, "invalid_recommendation");
-    ids.push(id);
+    if (uuid(id) && permitted.has(id) && !ids.includes(id)) {
+      ids.push(id);
+    }
+    if (ids.length >= 5) break;
   }
-  // Reject any UUID in prose that is not in the validated recommendation list.
-  for (const id of body.reply.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? []) {
-    if (!ids.includes(id)) throw new HttpError(502, "invalid_recommendation");
-  }
-  return { reply: body.reply.trim(), restaurant_ids: ids };
+  return { reply: body.reply.trim().slice(0, 4500), restaurant_ids: ids };
 }
 export const cors = {
   "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
@@ -103,7 +103,8 @@ export async function requestJson(url: string, init: RequestInit, timeout = 8000
     const response = await fetch(url, { ...init, signal: controller.signal });
     if (response.status === 204) return null;
     const body = await boundedJson(response);
-    if (!response.ok) {
+if (!response.ok) {
+      console.error("Upstream error:", url, response.status, JSON.stringify(body));
       const error = record(body);
       if (error.message === "CHAT_RATE_LIMIT" || response.status === 429) throw new HttpError(429, "rate_limited");
       if (error.message === "CHAT_BUSY") throw new HttpError(409, "chat_busy");
