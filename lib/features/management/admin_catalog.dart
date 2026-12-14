@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -16,8 +17,10 @@ class AdminCatalogScreen extends StatefulWidget {
 
 class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
   late Future<List<Json>> _future;
+  Map<String, String> _ownerNames = {};
   String _search = '', _filter = 'all';
   bool _busy = false;
+
   @override
   void initState() {
     super.initState();
@@ -25,15 +28,29 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
   }
 
   void _reload() {
+    final repo = context.read<Repository>();
     setState(() {
       _future = widget.section == 'restaurants'
-          ? context
-                .read<Repository>()
-                .restaurants(includeInactive: true)
-                .then((r) => r.map((e) => e.data).toList())
+          ? () async {
+              final results = await Future.wait([
+                repo.restaurants(includeInactive: true),
+                repo.list('profiles', order: 'full_name', ascending: true),
+              ]);
+              final profiles = results[1] as List<Json>;
+              _ownerNames = {
+                for (final p in profiles)
+                  '${p['id']}':
+                      '${p['full_name'] ?? ''}'.trim().isNotEmpty
+                      ? '${p['full_name']}'
+                      : '${p['email'] ?? p['id']}',
+              };
+              return (results[0] as List<Restaurant>)
+                  .map((e) => e.data)
+                  .toList();
+            }()
           : widget.section == 'categories'
-          ? context.read<Repository>().categories()
-          : context.read<Repository>().list('profiles');
+          ? repo.categories()
+          : repo.list('profiles');
     });
   }
 
@@ -158,21 +175,50 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<SessionController>();
+    final scheme = Theme.of(context).colorScheme;
     final title =
         {
-          'restaurants': 'Quán ăn',
-          'categories': 'Danh mục',
-          'profiles': 'Người dùng',
+          'restaurants': 'Quản lý quán ăn',
+          'categories': 'Quản lý danh mục',
+          'profiles': 'Quản lý người dùng',
         }[widget.section] ??
         '';
+    final filterOptions = widget.section == 'restaurants'
+        ? const {
+            'all': 'Tất cả',
+            'active': 'Hoạt động',
+            'inactive': 'Tạm ẩn',
+            'unverified': 'Chưa xác minh',
+          }
+        : const {
+            'all': 'Tất cả',
+            'active': 'Hoạt động',
+            'inactive': 'Bị khóa',
+            'admin': 'Quản trị viên',
+            'shop_owner': 'Chủ quán',
+            'customer': 'Khách hàng',
+          };
+
     return Scaffold(
       appBar: AppBar(
         title: Text(title),
         actions: [
+          if (session.isAdmin && widget.section != 'profiles')
+            IconButton(
+              onPressed: _busy
+                  ? null
+                  : () => widget.section == 'categories'
+                        ? _category(null)
+                        : _restaurant(null),
+              tooltip: widget.section == 'categories'
+                  ? 'Thêm danh mục'
+                  : 'Thêm quán ăn',
+              icon: const Icon(Icons.add_circle_outline_rounded),
+            ),
           IconButton(
             onPressed: _reload,
             tooltip: 'Tải lại',
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
@@ -182,64 +228,39 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
               children: [
                 if (_busy) const LinearProgressIndicator(),
                 Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       TextField(
                         decoration: const InputDecoration(
-                          labelText:
-                              'Tìm theo tên, email, địa chỉ hoặc đường dẫn',
-                          prefixIcon: Icon(Icons.search),
+                          hintText: 'Tìm theo tên, email, địa chỉ hoặc slug…',
+                          prefixIcon: Icon(Icons.search_rounded),
                         ),
                         onChanged: (v) =>
                             setState(() => _search = normalizeSearch(v.trim())),
                       ),
-                      if (widget.section != 'categories')
-                        DropdownButtonFormField<String>(
-                          initialValue: _filter,
-                          decoration: const InputDecoration(
-                            labelText: 'Lọc trạng thái',
-                          ),
-                          items: [
-                            for (final e
-                                in (widget.section == 'restaurants'
-                                        ? {
-                                            'all': 'Tất cả',
-                                            'active': 'Hoạt động',
-                                            'inactive': 'Tạm ẩn',
-                                            'unverified': 'Chưa xác minh',
-                                          }
-                                        : {
-                                            'all': 'Tất cả',
-                                            'active': 'Hoạt động',
-                                            'inactive': 'Bị khóa',
-                                            'admin': 'Quản trị viên',
-                                            'shop_owner': 'Chủ quán',
-                                            'customer': 'Khách hàng',
-                                          })
-                                    .entries)
-                              DropdownMenuItem(
-                                value: e.key,
-                                child: Text(e.value),
-                              ),
-                          ],
-                          onChanged: (v) =>
-                              setState(() => _filter = v ?? 'all'),
-                        ),
-                      if (widget.section != 'profiles')
-                        FilledButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => widget.section == 'categories'
-                                    ? _category(null)
-                                    : _restaurant(null),
-                          icon: const Icon(Icons.add),
-                          label: Text(
-                            widget.section == 'categories'
-                                ? 'Thêm danh mục'
-                                : 'Thêm quán ăn',
+                      if (widget.section != 'categories') ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 40,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              for (final e in filterOptions.entries)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(e.value),
+                                    selected: _filter == e.key,
+                                    onSelected: (_) =>
+                                        setState(() => _filter = e.key),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
@@ -268,47 +289,179 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
                         );
                       }
                       return ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                         itemCount: filtered.length,
                         itemBuilder: (c, i) {
                           final d = filtered[i];
-                          return Card(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${d[widget.section == 'profiles' ? 'full_name' : 'name'] ?? ''}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                          if (widget.section == 'categories') {
+                            return Card(
+                              child: ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: scheme.surfaceContainer,
+                                  child: Text(
+                                    '${d['icon'] ?? ''}'.trim().isNotEmpty
+                                        ? '${d['icon']}'
+                                        : '🍽️',
+                                    style: const TextStyle(fontSize: 20),
                                   ),
-                                  if (widget.section == 'restaurants') ...[
-                                    Text('${d['address']}'),
-                                    Text(
-                                      '${d['is_verified'] == true ? 'Đã xác minh' : 'Chưa xác minh'} · ${d['is_active'] != false ? 'Hoạt động' : 'Tạm ẩn'}',
+                                ),
+                                title: Text(
+                                  '${d['name'] ?? ''}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${d['slug']} · Thứ tự ${d['sort_order']}',
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Sửa danh mục',
+                                      onPressed:
+                                          _busy ? null : () => _category(d),
+                                      icon: const Icon(Icons.edit_outlined),
                                     ),
-                                    Text(
-                                      'Chủ quán: ${d['owner_id'] ?? 'Chưa gán'}',
+                                    IconButton(
+                                      tooltip: 'Xóa danh mục',
+                                      onPressed: _busy
+                                          ? null
+                                          : () => _deleteCategory(d),
+                                      icon: Icon(
+                                        Icons.delete_outline,
+                                        color: scheme.error,
+                                      ),
                                     ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }
+
+                          if (widget.section == 'restaurants') {
+                            final isActive = d['is_active'] != false;
+                            final isVerified = d['is_verified'] == true;
+                            final ownerLabel =
+                                _ownerNames['${d['owner_id']}'] ??
+                                (d['owner_id'] == null
+                                    ? 'Chưa gán chủ quán'
+                                    : '${d['owner_id']}');
+                            return Card(
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Photo(
+                                          '${d['avatar_url'] ?? ''}',
+                                          height: 60,
+                                          width: 60,
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          fallbackCategory: '${d['name']}',
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '${d['name'] ?? ''}',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .titleMedium
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                '${d['address'] ?? ''}',
+                                                maxLines: 2,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: scheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: [
+                                                  StatusBadge(
+                                                    label: isActive
+                                                        ? 'Hoạt động'
+                                                        : 'Tạm ẩn',
+                                                    color: isActive
+                                                        ? const Color(
+                                                            0xFF15803D,
+                                                          )
+                                                        : scheme.error,
+                                                    compact: true,
+                                                  ),
+                                                  StatusBadge(
+                                                    label: isVerified
+                                                        ? 'Đã xác minh'
+                                                        : 'Chưa xác minh',
+                                                    color: isVerified
+                                                        ? scheme.primary
+                                                        : scheme
+                                                              .onSurfaceVariant,
+                                                    compact: true,
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Chủ quán: $ownerLabel',
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                    const SizedBox(height: 10),
                                     Wrap(
                                       spacing: 8,
+                                      runSpacing: 8,
                                       children: [
-                                        TextButton(
+                                        OutlinedButton.icon(
                                           onPressed: _busy
                                               ? null
                                               : () => _restaurant(d),
-                                          child: const Text(
-                                            'Sửa / gán chủ quán',
+                                          icon: const Icon(
+                                            Icons.edit_outlined,
+                                            size: 16,
+                                          ),
+                                          label: const Text('Sửa / gán chủ'),
+                                          style: OutlinedButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
                                           ),
                                         ),
-                                        TextButton(
+                                        FilledButton.tonal(
                                           onPressed: _busy
                                               ? null
                                               : () => _flag(d, 'is_verified'),
+                                          style: FilledButton.styleFrom(
+                                            minimumSize: const Size(0, 38),
+                                          ),
                                           child: Text(
-                                            d['is_verified'] == true
+                                            isVerified
                                                 ? 'Gỡ xác minh'
                                                 : 'Xác minh',
                                           ),
@@ -318,83 +471,141 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
                                               ? null
                                               : () => _flag(d, 'is_active'),
                                           child: Text(
-                                            d['is_active'] == false
-                                                ? 'Khôi phục'
-                                                : 'Tạm ẩn',
+                                            isActive ? 'Tạm ẩn' : 'Khôi phục',
                                           ),
                                         ),
                                       ],
-                                    ),
-                                  ] else if (widget.section ==
-                                      'categories') ...[
-                                    Text(
-                                      '${d['slug']} · Thứ tự ${d['sort_order']}',
-                                    ),
-                                    Wrap(
-                                      spacing: 8,
-                                      children: [
-                                        TextButton(
-                                          onPressed: _busy
-                                              ? null
-                                              : () => _category(d),
-                                          child: const Text('Sửa'),
-                                        ),
-                                        TextButton(
-                                          onPressed: _busy
-                                              ? null
-                                              : () => _deleteCategory(d),
-                                          child: const Text('Xóa'),
-                                        ),
-                                      ],
-                                    ),
-                                  ] else ...[
-                                    Text('${d['email'] ?? ''}'),
-                                    Text(
-                                      '${roleLabel(d['role'] as String? ?? '')} · ${d['is_active'] != false ? 'Hoạt động' : 'Bị khóa'}',
-                                    ),
-                                    DropdownButton<String>(
-                                      value:
-                                          [
-                                            'customer',
-                                            'shop_owner',
-                                            'admin',
-                                          ].contains(d['role'])
-                                          ? d['role'] as String
-                                          : 'customer',
-                                      isExpanded: true,
-                                      items: [
-                                        for (final role in [
-                                          'customer',
-                                          'shop_owner',
-                                          'admin',
-                                        ])
-                                          DropdownMenuItem(
-                                            value: role,
-                                            child: Text(roleLabel(role)),
-                                          ),
-                                      ],
-                                      onChanged: _busy
-                                          ? null
-                                          : (v) {
-                                              if (v != null && v != d['role']) {
-                                                _user(d, role: v);
-                                              }
-                                            },
-                                    ),
-                                    TextButton(
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _user(
-                                              d,
-                                              active: d['is_active'] == false,
-                                            ),
-                                      child: Text(
-                                        d['is_active'] == false
-                                            ? 'Mở khóa tài khoản'
-                                            : 'Khóa tài khoản',
-                                      ),
                                     ),
                                   ],
+                                ),
+                              ),
+                            );
+                          }
+
+                          final isUserActive = d['is_active'] != false;
+                          final role = [
+                            'customer',
+                            'shop_owner',
+                            'admin',
+                          ].contains(d['role'])
+                              ? d['role'] as String
+                              : 'customer';
+                          final displayName =
+                              '${d['full_name'] ?? 'Thành viên'}';
+                          return Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      CircleAvatar(
+                                        backgroundColor: scheme.primaryContainer,
+                                        child: Text(
+                                          displayName.trim().isNotEmpty
+                                              ? displayName
+                                                    .trim()[0]
+                                                    .toUpperCase()
+                                              : 'U',
+                                          style: TextStyle(
+                                            color: scheme.onPrimaryContainer,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              displayName,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                            ),
+                                            Text(
+                                              '${d['email'] ?? ''}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        scheme.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      StatusBadge(
+                                        label: isUserActive
+                                            ? 'Hoạt động'
+                                            : 'Bị khóa',
+                                        color: isUserActive
+                                            ? const Color(0xFF15803D)
+                                            : scheme.error,
+                                        compact: true,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 14),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: DropdownButtonFormField<String>(
+                                          initialValue: role,
+                                          isExpanded: true,
+                                          decoration: const InputDecoration(
+                                            labelText: 'Vai trò',
+                                            isDense: true,
+                                          ),
+                                          items: [
+                                            for (final r in [
+                                              'customer',
+                                              'shop_owner',
+                                              'admin',
+                                            ])
+                                              DropdownMenuItem(
+                                                value: r,
+                                                child: Text(roleLabel(r)),
+                                              ),
+                                          ],
+                                          onChanged: _busy
+                                              ? null
+                                              : (v) {
+                                                  if (v != null &&
+                                                      v != d['role']) {
+                                                    _user(d, role: v);
+                                                  }
+                                                },
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      OutlinedButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _user(
+                                                d,
+                                                active: !isUserActive,
+                                              ),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: isUserActive
+                                              ? scheme.error
+                                              : const Color(0xFF15803D),
+                                        ),
+                                        child: Text(
+                                          isUserActive ? 'Khóa' : 'Mở khóa',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ],
                               ),
                             ),
@@ -480,36 +691,49 @@ class _CategoryEditorState extends State<_CategoryEditor> {
           children: [
             TextFormField(
               controller: _name,
-              decoration: const InputDecoration(labelText: 'Tên danh mục'),
-              validator: requiredText,
+              maxLength: 100,
+              decoration: const InputDecoration(
+                labelText: 'Tên danh mục',
+                counterText: '',
+              ),
+              validator: (v) =>
+                  maxLengthError(v, 100, 'Tên danh mục', required: true),
               onChanged: widget.category == null
                   ? (v) => _slug.text = slugify(v)
                   : null,
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _slug,
-              decoration: const InputDecoration(labelText: 'Đường dẫn (slug)'),
-              validator: (v) =>
-                  RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
-                      .hasMatch(v?.trim() ?? '')
-                  ? null
-                  : 'Dùng chữ thường không dấu, số và dấu gạch nối.',
+              maxLength: 100,
+              decoration: const InputDecoration(
+                labelText: 'Đường dẫn (slug)',
+                counterText: '',
+              ),
+              validator: (v) => slugError(v, max: 100),
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _icon,
+              maxLength: 16,
               decoration: const InputDecoration(
-                labelText: 'Biểu tượng (tùy chọn)',
+                labelText: 'Biểu tượng emoji (tùy chọn)',
+                counterText: '',
               ),
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _sort,
-              decoration: const InputDecoration(labelText: 'Thứ tự hiển thị'),
+              maxLength: 6,
+              decoration: const InputDecoration(
+                labelText: 'Thứ tự hiển thị',
+                counterText: '',
+              ),
               keyboardType: TextInputType.number,
-              validator: (v) => (int.tryParse(v?.trim() ?? '') ?? -1) < 0
-                  ? 'Nhập số nguyên không âm.'
-                  : null,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              validator: sortOrderError,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             FilledButton(
               onPressed: _busy ? null : _save,
               child: Text(_busy ? 'Đang lưu…' : 'Lưu danh mục'),

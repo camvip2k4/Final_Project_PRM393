@@ -11,7 +11,7 @@ Mở **thư mục gốc `Final_Project_PRM393`** bằng Android Studio, không c
 - [Chạy và build Android](docs/getting-started.md)
 - [Kiến trúc](docs/architecture.md)
 - [Use case](docs/use-cases.md)
-- [Database Supabase và Groq](docs/backend-setup.md)
+- [Database Supabase và Gemini AI](docs/backend-setup.md)
 - [Kiểm thử](docs/testing.md)
 - [Trạng thái bàn giao](docs/delivery-status.md)
 
@@ -24,7 +24,7 @@ flutter pub get
 flutter run --dart-define-from-file=config/local.json
 ```
 
-Không đặt Groq key hoặc Supabase service-role key trong Flutter, `config/local.json` hoặc Git. Groq key chỉ nằm trong secrets của Edge Function.
+Không đặt Gemini API key hoặc Supabase service-role key trong Flutter, `config/local.json` hoặc Git. Gemini API key chỉ nằm trong secrets của Edge Function.
 
 ## Kiểm tra và build
 
@@ -42,7 +42,7 @@ APK Release được tạo tại `build/app/outputs/flutter-apk/app-release.apk`
 ```text
 lib/                 Flutter UI, Provider, model và Repository
 supabase/migrations/ PostgreSQL schema, RLS, RPC, storage policies
-supabase/functions/  Groq food-chat và mời chủ quán
+supabase/functions/  Gemini food-chat và mời chủ quán
 supabase/tests/      Kiểm thử migration/policy bằng PostgreSQL WASM
 test/                Unit và Widget tests
 integration_test/    Android smoke test

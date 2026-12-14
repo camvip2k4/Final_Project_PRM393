@@ -134,6 +134,18 @@ class Repository {
     'p_images': images,
     'p_video': video,
   }) as String;
+  Future<void> updateReview(String id, Json data) async {
+    await update('reviews', id, data);
+  }
+
+  Future<void> deleteReview(String id) async {
+    await delete('reviews', id);
+  }
+
+  Future<void> deleteChatSession(String id) async {
+    await delete('chat_sessions', id);
+  }
+
   Future<String> submitRequest(Json data) async =>
       (await rpc('submit_restaurant_request', {'p_request_data': data}))
           as String;
@@ -183,13 +195,57 @@ class Repository {
   }
 
   Future<Json> chat(String message, String? sessionId) async {
-    final response = await client.functions.invoke(
-      'food-chat',
-      body: {'message': message, 'session_id': ?sessionId},
-    );
-    if (response.status != 200) {
-      throw StateError('Không thể nhận phản hồi AI. Hãy thử lại sau.');
+    try {
+      final response = await client.functions.invoke(
+        'food-chat',
+        body: {'message': message, 'session_id': ?sessionId},
+      );
+      if (response.status != 200) {
+        throw StateError('Không thể nhận phản hồi AI. Hãy thử lại sau.');
+      }
+      return Json.from(response.data as Map);
+    } on FunctionException catch (e) {
+      final details = e.details;
+      final code = details is Map ? '${details['error'] ?? ''}' : '$details';
+      if (e.status == 429 || code.contains('rate_limited')) {
+        throw StateError(
+          'Bạn hỏi quá nhanh hoặc AI đang hết hạn mức tạm thời. Đợi một lát rồi thử lại.',
+        );
+      }
+      if (e.status == 409 || code.contains('chat_busy')) {
+        throw StateError(
+          'Trợ lý đang xử lý câu hỏi trước, vui lòng chờ giây lát.',
+        );
+      }
+      if (e.status == 503 && code.contains('backend_not_configured')) {
+        throw StateError('Trợ lý AI hiện chưa sẵn sàng. Vui lòng thử lại sau.');
+      }
+      if (code.contains('gemini_overloaded')) {
+        throw StateError(
+          'Trợ lý đang hơi quá tải. Bạn đợi vài giây rồi gửi lại nhé.',
+        );
+      }
+      if (code.contains('gemini_api_key_invalid')) {
+        throw StateError('Dịch vụ AI đang tạm gián đoạn. Vui lòng thử lại sau.');
+      }
+      if (code.contains('gemini_model_not_found')) {
+        throw StateError('Trợ lý AI đang được bảo trì. Vui lòng thử lại sau.');
+      }
+      if (e.status == 504 || code.contains('upstream_timeout')) {
+        throw StateError('Trợ lý phản hồi hơi lâu. Bạn gửi lại giúp mình nhé.');
+      }
+      if (e.status == 401 || code.contains('authentication_required')) {
+        throw StateError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
+      }
+      if (e.status == 403 || code.contains('access_denied')) {
+        throw StateError('Không có quyền truy cập trợ lý AI.');
+      }
+      if (code.contains('upstream_unavailable')) {
+        throw StateError(
+          'Trợ lý đang hơi bận, bạn gửi lại sau vài giây nhé.',
+        );
+      }
+      throw StateError('Không thể nhận phản hồi lúc này. Hãy thử lại sau.');
     }
-    return Json.from(response.data as Map);
   }
 }

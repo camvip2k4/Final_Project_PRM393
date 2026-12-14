@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -18,6 +19,7 @@ String? restaurantFieldError(
   final text = value?.trim() ?? '';
   if (key == 'google_maps_url') {
     if (text.isEmpty) return null;
+    if (text.length > 1000) return 'Liên kết Google Maps tối đa 1.000 ký tự.';
     final uri = Uri.tryParse(text);
     return uri != null &&
             uri.scheme == 'https' &&
@@ -29,27 +31,32 @@ String? restaurantFieldError(
         ? null
         : 'Nhập liên kết Google Maps HTTPS hợp lệ.';
   }
+  if (key == 'name') return maxLengthError(text, 160, 'Tên quán', required: true);
+  if (key == 'slug') return slugError(text, max: 160);
+  if (key == 'description') {
+    return maxLengthError(text, 10000, 'Mô tả', required: true);
+  }
+  if (key == 'address') {
+    return maxLengthError(text, 500, 'Địa chỉ', required: true);
+  }
   if (requiredText(text) != null) return requiredText(text);
-  if (key == 'slug' && !RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(text)) {
-    return 'Chỉ dùng chữ thường không dấu, số và dấu gạch nối.';
-  }
-  if (key == 'phone' && !RegExp(r'^\+?[0-9][0-9 .()-]{7,18}$').hasMatch(text)) {
-    return 'Số điện thoại không hợp lệ.';
-  }
+  if (key == 'phone') return phoneError(text, required: true);
   if (key.endsWith('_time') &&
       !RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(text)) {
     return 'Giờ hợp lệ từ 00:00 đến 23:59.';
   }
-  if (['latitude', 'longitude', 'price_min', 'price_max'].contains(key)) {
+  if (key == 'price_min' || key == 'price_max') {
+    return priceError(
+      text,
+      minimumPrice: key == 'price_max' ? minimumPrice : null,
+    );
+  }
+  if (key == 'latitude' || key == 'longitude') {
     final n = double.tryParse(text);
     if (n == null || !n.isFinite) return 'Nhập số hợp lệ.';
     if (key == 'latitude' && (n < -90 || n > 90)) return 'Vĩ độ từ -90 đến 90.';
     if (key == 'longitude' && (n < -180 || n > 180)) {
       return 'Kinh độ từ -180 đến 180.';
-    }
-    if (key.startsWith('price_') && n < 0) return 'Giá không được âm.';
-    if (key == 'price_max' && minimumPrice != null && n < minimumPrice) {
-      return 'Giá cao nhất phải từ giá thấp nhất trở lên.';
     }
   }
   return null;
@@ -90,6 +97,18 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
     'price_min': 'Giá thấp nhất (đ)',
     'price_max': 'Giá cao nhất (đ)',
     'google_maps_url': 'Liên kết Google Maps (HTTPS)',
+  };
+  static const _maxLengths = <String, int>{
+    'name': 160,
+    'slug': 160,
+    'description': 10000,
+    'address': 500,
+    'phone': 10,
+    'open_time': 5,
+    'close_time': 5,
+    'price_min': 13,
+    'price_max': 13,
+    'google_maps_url': 1000,
   };
   @override
   void initState() {
@@ -162,13 +181,20 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
   );
 
   Future<void> _invite() async {
-    final email = await askText(context, 'Email nhận lời mời chủ quán');
+    final email = await askText(
+      context,
+      'Email nhận lời mời chủ quán',
+      maxLength: 254,
+      validator: emailError,
+      keyboardType: TextInputType.emailAddress,
+    );
     if (email == null || !mounted) return;
-    if (emailError(email) != null) {
-      message(context, emailError(email)!);
-      return;
-    }
-    final name = await askText(context, 'Họ tên chủ quán');
+    final name = await askText(
+      context,
+      'Họ tên chủ quán',
+      maxLength: 120,
+      validator: fullNameError,
+    );
     if (name == null || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -228,14 +254,14 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
             height: 420,
             child: FlutterMap(
               options: MapOptions(
-                initialCenter: selected ?? const LatLng(21.0285, 105.8542),
+                initialCenter: selected ?? const LatLng(21.013, 105.525),
                 initialZoom: 14,
                 onTap: (_, point) => update(() => selected = point),
               ),
               children: [
                 TileLayer(
                   urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'vn.holafood.mobile',
+                  userAgentPackageName: 'com.prm393.holafood_mobile',
                 ),
                 if (selected != null)
                   MarkerLayer(
@@ -288,6 +314,22 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
     }
   }
 
+  Future<void> _pickTime(String key) async {
+    final parts = _text(key).split(':');
+    final initial = parts.length == 2
+        ? TimeOfDay(
+            hour: int.tryParse(parts[0]) ?? 8,
+            minute: int.tryParse(parts[1]) ?? 0,
+          )
+        : TimeOfDay(hour: key == 'open_time' ? 8 : 22, minute: 0);
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked != null && mounted) {
+      final h = picked.hour.toString().padLeft(2, '0');
+      final m = picked.minute.toString().padLeft(2, '0');
+      setState(() => _fields[key]!.text = '$h:$m');
+    }
+  }
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     if (_categories.isEmpty || _days.isEmpty || _meals.isEmpty) {
@@ -298,9 +340,11 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
       return;
     }
     final session = context.read<SessionController>();
+    final canSaveDirect =
+        session.isAdmin || (session.isOwner && widget.restaurant != null);
     if (!session.active ||
         !session.signedIn ||
-        (!widget.requestMode && !session.isOwner)) {
+        (!widget.requestMode && !canSaveDirect)) {
       message(context, 'Bạn không có quyền lưu thông tin.');
       return;
     }
@@ -357,10 +401,12 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<SessionController>();
+    final canSaveDirect =
+        session.isAdmin || (session.isOwner && widget.restaurant != null);
     final permitted =
         session.signedIn &&
         session.active &&
-        (widget.requestMode || session.isOwner);
+        (widget.requestMode || canSaveDirect);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -414,20 +460,42 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
                         validator: (v) =>
                             v == null ? 'Vui lòng chọn chủ quán.' : null,
                       ),
-                      TextButton.icon(
-                        onPressed: _invite,
-                        icon: const Icon(Icons.mail_outline),
-                        label: const Text('Mời chủ quán mới qua email'),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _invite,
+                          icon: const Icon(Icons.mail_outline),
+                          label: const Text('Mời chủ quán mới qua email'),
+                        ),
                       ),
+                      const SizedBox(height: 12),
                     ],
                     for (final key in _labels.keys)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),
                         child: TextFormField(
                           controller: _fields[key],
-                          decoration: InputDecoration(labelText: _labels[key]),
+                          decoration: InputDecoration(
+                            labelText: _labels[key],
+                            counterText: key == 'description' ? null : '',
+                            suffixIcon: key.endsWith('_time')
+                                ? IconButton(
+                                    tooltip: 'Chọn giờ',
+                                    icon: const Icon(Icons.access_time_rounded),
+                                    onPressed: () => _pickTime(key),
+                                  )
+                                : null,
+                          ),
                           minLines: key == 'description' ? 3 : 1,
                           maxLines: key == 'description' ? 5 : 1,
+                          maxLength: _maxLengths[key],
+                          inputFormatters: key == 'phone'
+                              ? [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(10),
+                                ]
+                              : null,
                           keyboardType:
                               [
                                 'latitude',
@@ -455,9 +523,17 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
                       icon: const Icon(Icons.map_outlined),
                       label: const Text('Chọn tọa độ trên bản đồ'),
                     ),
-                    const Text('Ngày mở cửa'),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Ngày mở cửa',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 6,
                       children: [
                         for (var day = 1; day <= 7; day++)
                           FilterChip(
@@ -471,10 +547,17 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    const Text('Khung bữa ăn'),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Khung bữa ăn',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 6,
                       children: [
                         for (final meal in {
                           'all_day': 'Cả ngày',
@@ -501,10 +584,17 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    const Text('Danh mục'),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Danh mục',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
+                      runSpacing: 6,
                       children: [
                         for (final c in _options)
                           FilterChip(
@@ -519,14 +609,22 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
                       ],
                     ),
                     if (!widget.requestMode) ...[
-                      const SizedBox(height: 16),
-                      Photo(_avatar),
+                      const SizedBox(height: 18),
+                      Photo(
+                        _avatar,
+                        height: 170,
+                        borderRadius: BorderRadius.circular(14),
+                        fallbackCategory: _text('name'),
+                      ),
+                      const SizedBox(height: 12),
                       Wrap(
                         spacing: 8,
+                        runSpacing: 8,
                         children: [
-                          OutlinedButton(
+                          OutlinedButton.icon(
                             onPressed: _uploadAvatar,
-                            child: const Text('Chọn ảnh đại diện quán'),
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            label: const Text('Chọn ảnh đại diện quán'),
                           ),
                           if (_avatar.isNotEmpty)
                             TextButton(
@@ -535,23 +633,26 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
                             ),
                         ],
                       ),
-                      if (widget.restaurant != null)
-                        OutlinedButton(
+                      if (widget.restaurant != null) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
                           onPressed: () => openPage(
                             context,
                             RestaurantMediaScreen(
                               restaurant: widget.restaurant!,
                             ),
                           ),
-                          child: const Text(
+                          icon: const Icon(Icons.restaurant_menu_rounded),
+                          label: const Text(
                             'Quản lý thư viện ảnh, món ăn và video',
                           ),
                         ),
+                      ],
                     ] else
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),
                         child: Text(
-                          'Yêu cầu được gửi ở trạng thái chờ duyệt. Sau khi được cấp quyền chủ quán, bạn có thể tải ảnh, món ăn và video.',
+                          'Yêu cầu được gửi ở trạng thái chờ quản trị viên duyệt. Sau khi được duyệt, bạn có thể quản lý ảnh, món ăn và video của quán.',
                         ),
                       ),
                     const SizedBox(height: 20),

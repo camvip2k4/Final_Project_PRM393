@@ -8,12 +8,16 @@ import 'package:video_player/video_player.dart';
 
 import 'models.dart';
 import 'repository.dart';
+import 'theme.dart';
 
 void openPage(BuildContext context, Widget page) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 void message(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 String readableError(Object error) {
+  if (error is StateError && error.message.isNotEmpty) {
+    return error.message;
+  }
   final text = error.toString();
   if (text.contains('23505')) {
     return 'Thông tin đã tồn tại. Mỗi tài khoản chỉ đánh giá một lần cho mỗi quán.';
@@ -21,9 +25,38 @@ String readableError(Object error) {
   if (text.contains('permission') || text.contains('42501')) {
     return 'Bạn không có quyền thực hiện thao tác này.';
   }
+  if (text.contains('rate_limited') || text.contains('429')) {
+    return 'Bạn thao tác quá nhanh. Vui lòng đợi một lát rồi thử lại.';
+  }
+  if (text.contains('chat_busy') || text.contains('409')) {
+    return 'Trợ lý đang xử lý yêu cầu trước đó, vui lòng chờ giây lát.';
+  }
   if (text.contains('Invalid login')) return 'Email hoặc mật khẩu không đúng.';
   if (text.contains('Email not confirmed')) {
     return 'Vui lòng xác thực email trước khi đăng nhập.';
+  }
+  if (text.contains('otp_expired') ||
+      text.contains('Token has expired') ||
+      (text.toLowerCase().contains('invalid') &&
+          (text.toLowerCase().contains('otp') ||
+              text.toLowerCase().contains('token')))) {
+    return 'Mã xác nhận không đúng hoặc đã hết hạn. Vui lòng thử lại hoặc gửi mã mới.';
+  }
+  if (text.contains('same_password') ||
+      text.contains('different from the old password')) {
+    return 'Mật khẩu mới phải khác mật khẩu hiện tại.';
+  }
+  if (text.contains('weak_password') ||
+      text.contains('Password should be')) {
+    return 'Mật khẩu chưa đủ mạnh. Vui lòng chọn mật khẩu dài hơn (ít nhất 8 ký tự).';
+  }
+  if (text.contains('over_email_send_rate_limit') ||
+      text.contains('only request this after')) {
+    return 'Vui lòng đợi khoảng 60 giây trước khi gửi lại mã.';
+  }
+  if (text.contains('user_already_exists') ||
+      text.contains('User already registered')) {
+    return 'Email này đã được đăng ký tài khoản.';
   }
   if (text.contains('SocketException') || text.contains('ClientException')) {
     return 'Không có kết nối mạng. Vui lòng thử lại.';
@@ -70,6 +103,9 @@ Future<String?> askText(
   String title, {
   String initial = '',
   bool required = true,
+  int? maxLength,
+  String? Function(String?)? validator,
+  TextInputType? keyboardType,
 }) async {
   final controller = TextEditingController(text: initial);
   final key = GlobalKey<FormState>();
@@ -83,7 +119,9 @@ Future<String?> askText(
           controller: controller,
           minLines: 1,
           maxLines: 5,
-          validator: required ? requiredText : null,
+          maxLength: maxLength,
+          keyboardType: keyboardType,
+          validator: validator ?? (required ? requiredText : null),
         ),
       ),
       actions: [
@@ -196,39 +234,144 @@ class Photo extends StatelessWidget {
     this.height = 150,
     this.width,
     this.fit = BoxFit.cover,
+    this.borderRadius,
+    this.fallbackCategory,
+    this.fallbackLabel,
+    this.fallbackIcon,
   });
   final String url;
   final double height;
   final double? width;
   final BoxFit fit;
+  final BorderRadius? borderRadius;
+  final String? fallbackCategory;
+  final String? fallbackLabel;
+  final IconData? fallbackIcon;
+
   @override
   Widget build(BuildContext context) {
-    Widget fallback() => Container(
+    final visual = HolaTheme.categoryVisual(fallbackCategory ?? fallbackLabel);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Widget fallback({bool isLoading = false}) => Container(
       height: height,
       width: width,
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: const Icon(Icons.restaurant_outlined, size: 36),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [
+                  visual.iconColor.withValues(alpha: 0.25),
+                  visual.iconColor.withValues(alpha: 0.10),
+                ]
+              : [visual.start, visual.end],
+        ),
+      ),
+      child: Center(
+        child: isLoading
+            ? SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: visual.iconColor.withValues(alpha: 0.6),
+                ),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    fallbackIcon ?? visual.icon,
+                    size: height >= 120 ? 38 : 26,
+                    color: visual.iconColor.withValues(alpha: 0.85),
+                  ),
+                  if (fallbackLabel != null &&
+                      fallbackLabel!.isNotEmpty &&
+                      height >= 120) ...[
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        fallbackLabel!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: visual.iconColor.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+      ),
     );
-    if (url.isEmpty) return fallback();
-    return Image.network(
-      url,
-      height: height,
-      width: width,
-      fit: fit,
-      errorBuilder: (_, _, _) => fallback(),
-      loadingBuilder: (_, child, progress) =>
-          progress == null ? child : fallback(),
-    );
+
+    final content = url.isEmpty
+        ? fallback()
+        : Image.network(
+            url,
+            height: height,
+            width: width,
+            fit: fit,
+            errorBuilder: (_, _, _) => fallback(),
+            loadingBuilder: (_, child, progress) =>
+                progress == null ? child : fallback(isLoading: true),
+            frameBuilder: (_, child, frame, wasSynchronouslyLoaded) {
+              if (wasSynchronouslyLoaded) return child;
+              return AnimatedOpacity(
+                opacity: frame == null ? 0 : 1,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                child: child,
+              );
+            },
+          );
+
+    if (borderRadius != null) {
+      return ClipRRect(borderRadius: borderRadius!, child: content);
+    }
+    return content;
   }
 }
 
-class PrivatePhoto extends StatelessWidget {
-  const PrivatePhoto(this.path, {super.key, this.height = 120});
+class PrivatePhoto extends StatefulWidget {
+  const PrivatePhoto(
+    this.path, {
+    super.key,
+    this.height = 120,
+    this.borderRadius,
+  });
   final String path;
   final double height;
+  final BorderRadius? borderRadius;
+
+  @override
+  State<PrivatePhoto> createState() => _PrivatePhotoState();
+}
+
+class _PrivatePhotoState extends State<PrivatePhoto> {
+  late Future<String> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = context.read<Repository>().mediaUrl(widget.path);
+  }
+
+  @override
+  void didUpdateWidget(covariant PrivatePhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      _future = context.read<Repository>().mediaUrl(widget.path);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<String>(
-    future: context.read<Repository>().mediaUrl(path),
+    future: _future,
     builder: (c, snap) => GestureDetector(
       onTap: snap.hasData
           ? () => openPage(
@@ -247,9 +390,114 @@ class PrivatePhoto extends StatelessWidget {
               ),
             )
           : null,
-      child: Photo(snap.data ?? '', height: height),
+      child: Photo(
+        snap.data ?? '',
+        height: widget.height,
+        borderRadius: widget.borderRadius,
+      ),
     ),
   );
+}
+
+class StatusBadge extends StatelessWidget {
+  const StatusBadge({
+    super.key,
+    required this.label,
+    required this.color,
+    this.backgroundColor,
+    this.icon,
+    this.compact = false,
+  });
+
+  final String label;
+  final Color color;
+  final Color? backgroundColor;
+  final IconData? icon;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: EdgeInsets.symmetric(
+      horizontal: compact ? 8 : 10,
+      vertical: compact ? 4 : 5,
+    ),
+    decoration: BoxDecoration(
+      color: backgroundColor ?? color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: compact ? 12 : 14, color: color),
+          const SizedBox(width: 4),
+        ],
+        Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontSize: compact ? 11 : 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class StarRatingInput extends StatelessWidget {
+  const StarRatingInput({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final String label;
+  final int value;
+  final ValueChanged<int> onChanged;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 1; i <= 5; i++)
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: enabled ? () => onChanged(i) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      i <= value ? Icons.star_rounded : Icons.star_outline_rounded,
+                      size: 28,
+                      color: i <= value
+                          ? const Color(0xFFF59E0B)
+                          : scheme.outlineVariant,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class VideoScreen extends StatefulWidget {

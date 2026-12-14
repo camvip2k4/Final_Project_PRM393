@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -16,6 +17,7 @@ class RestaurantMediaScreen extends StatefulWidget {
 class _RestaurantMediaScreenState extends State<RestaurantMediaScreen> {
   late Future<(Restaurant, List<Json>)> _future;
   bool _busy = false;
+
   @override
   void initState() {
     super.initState();
@@ -34,7 +36,7 @@ class _RestaurantMediaScreenState extends State<RestaurantMediaScreen> {
     );
   }
 
-void _reload() {
+  void _reload() {
     setState(() {
       _future = _load();
     });
@@ -100,6 +102,8 @@ void _reload() {
       context,
       'Tiêu đề video giới thiệu',
       initial: current?['title'] as String? ?? widget.restaurant.name,
+      maxLength: 200,
+      validator: (v) => maxLengthError(v, 200, 'Tiêu đề video', required: true),
     );
     if (title == null || !mounted) return;
     await _run(() async {
@@ -129,166 +133,318 @@ void _reload() {
     if (saved == true && mounted) _reload();
   }
 
+  String _imageTypeLabel(dynamic raw) => switch (raw) {
+    'exterior' => 'Bên ngoài',
+    'interior' => 'Bên trong',
+    'menu' => 'Thực đơn',
+    'food' => 'Món ăn',
+    _ => 'Ảnh quán',
+  };
+
   @override
   Widget build(BuildContext context) {
     final session = context.watch<SessionController>();
+    final scheme = Theme.of(context).colorScheme;
     final allowed =
         session.isOwner &&
         (session.isAdmin ||
             widget.restaurant.data['owner_id'] ==
                 context.read<Repository>().userId);
-    return Scaffold(
-      appBar: AppBar(title: Text('Nội dung · ${widget.restaurant.name}')),
-      body: !allowed
-          ? const EmptyState(title: 'Bạn không có quyền quản lý quán này.')
-          : AsyncPanel(
-              future: _future,
-              retry: _reload,
-              builder: (data) {
-                final restaurant = data.$1;
-                return AbsorbPointer(
-                  absorbing: _busy,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      if (_busy) const LinearProgressIndicator(),
-                      Text(
-                        'Món ăn (${restaurant.dishes.length})',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      FilledButton.tonal(
-                        onPressed: () => _dish(null),
-                        child: const Text('Thêm món ăn'),
-                      ),
-                      if (restaurant.dishes.isEmpty)
-                        const Text('Chưa có món ăn.'),
-                      for (final dish in restaurant.dishes)
-                        Card(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('Nội dung · ${widget.restaurant.name}'),
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Món ăn'),
+              Tab(text: 'Thư viện ảnh'),
+              Tab(text: 'Video'),
+            ],
+          ),
+        ),
+        body: !allowed
+            ? const EmptyState(title: 'Bạn không có quyền quản lý quán này.')
+            : AsyncPanel(
+                future: _future,
+                retry: _reload,
+                builder: (data) {
+                  final restaurant = data.$1;
+                  final videos = data.$2;
+                  return AbsorbPointer(
+                    absorbing: _busy,
+                    child: Column(
+                      children: [
+                        if (_busy) const LinearProgressIndicator(),
+                        Expanded(
+                          child: TabBarView(
                             children: [
-                              if ((dish['thumbnail_url'] as String? ?? '')
-                                  .isNotEmpty)
-                                Photo(
-                                  '${dish['thumbnail_url']}',
-                                  height: 130,
-                                  width: double.infinity,
-                                ),
-                              ListTile(
-                                title: Text(
-                                  '${dish['name']}${dish['is_signature'] == true ? ' · Món đặc trưng' : ''}',
-                                ),
-                                subtitle: Text(money(dish['price'])),
-                                trailing: Wrap(
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Sửa món',
-                                      onPressed: () => _dish(dish),
-                                      icon: const Icon(Icons.edit_outlined),
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Xóa món',
-                                      onPressed: () => _delete(
-                                        'dishes',
-                                        '${dish['id']}',
-                                        'món ${dish['name']}',
-                                      ),
-                                      icon: const Icon(Icons.delete_outline),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      const SizedBox(height: 24),
-                      Text(
-                        'Thư viện ảnh',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      FilledButton.tonal(
-                        onPressed: _image,
-                        child: const Text('Thêm ảnh'),
-                      ),
-                      if (restaurant.images.isEmpty)
-                        const Text('Chưa có ảnh trong thư viện.'),
-                      for (final image in restaurant.images)
-                        Card(
-                          child: Column(
-                            children: [
-                              Photo(
-                                '${image['image_url'] ?? ''}',
-                                width: double.infinity,
-                              ),
-                              ListTile(
-                                title: Text(
-                                  '${image['image_type'] ?? 'Ảnh quán'}',
-                                ),
-                                trailing: IconButton(
-                                  tooltip: 'Xóa ảnh',
-                                  onPressed: () => _delete(
-                                    'restaurant_images',
-                                    '${image['id']}',
-                                    'ảnh này',
-                                  ),
-                                  icon: const Icon(Icons.delete_outline),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      const SizedBox(height: 24),
-                      Text(
-                        'Video giới thiệu',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const Text(
-                        'Video ngang, thời lượng tối đa 60 giây, dung lượng tối đa 50 MB. Định dạng MP4, WebM hoặc MOV.',
-                      ),
-                      if (data.$2.isEmpty)
-                        FilledButton.tonal(
-                          onPressed: () => _video(null),
-                          child: const Text('Thêm video giới thiệu'),
-                        ),
-                      for (final video in data.$2)
-                        Card(
-                          child: Column(
-                            children: [
-                              ListTile(
-                                title: Text(
-                                  '${video['title'] ?? 'Video giới thiệu'}',
-                                ),
-                                onTap: () => openPage(
-                                  context,
-                                  VideoScreen('${video['video_url']}'),
-                                ),
-                                leading: const Icon(Icons.play_circle_outline),
-                              ),
-                              Wrap(
-                                spacing: 8,
+                              ListView(
+                                padding: const EdgeInsets.all(16),
                                 children: [
-                                  TextButton(
-                                    onPressed: () => _video(video),
-                                    child: const Text('Thay video'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => _delete(
-                                      'restaurant_videos',
-                                      '${video['id']}',
-                                      'video giới thiệu',
+                                  FilledButton.icon(
+                                    onPressed: () => _dish(null),
+                                    icon: const Icon(Icons.add_rounded),
+                                    label: Text(
+                                      'Thêm món ăn (${restaurant.dishes.length})',
                                     ),
-                                    child: const Text('Xóa video'),
                                   ),
+                                  const SizedBox(height: 12),
+                                  if (restaurant.dishes.isEmpty)
+                                    const EmptyState(
+                                      title: 'Chưa có món ăn',
+                                      detail: 'Thêm món để thực đơn hiển thị cho khách.',
+                                    ),
+                                  for (final dish in restaurant.dishes)
+                                    Card(
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: Row(
+                                          children: [
+                                            Photo(
+                                              '${dish['thumbnail_url'] ?? ''}',
+                                              height: 68,
+                                              width: 68,
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              fallbackCategory:
+                                                  '${dish['name']}',
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: Text(
+                                                          '${dish['name']}',
+                                                          style: const TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (dish['is_signature'] ==
+                                                          true)
+                                                        const StatusBadge(
+                                                          label: 'Đặc trưng',
+                                                          color: Color(
+                                                            0xFFB45309,
+                                                          ),
+                                                          backgroundColor: Color(
+                                                            0xFFFEF3C7,
+                                                          ),
+                                                          compact: true,
+                                                        ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    money(dish['price']),
+                                                    style: TextStyle(
+                                                      color: scheme.primary,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Sửa món',
+                                              onPressed: () => _dish(dish),
+                                              icon: const Icon(
+                                                Icons.edit_outlined,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Xóa món',
+                                              onPressed: () => _delete(
+                                                'dishes',
+                                                '${dish['id']}',
+                                                'món ${dish['name']}',
+                                              ),
+                                              icon: Icon(
+                                                Icons.delete_outline,
+                                                color: scheme.error,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              ListView(
+                                padding: const EdgeInsets.all(16),
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: _image,
+                                    icon: const Icon(
+                                      Icons.add_photo_alternate_outlined,
+                                    ),
+                                    label: Text(
+                                      'Thêm ảnh (${restaurant.images.length})',
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  if (restaurant.images.isEmpty)
+                                    const EmptyState(
+                                      icon: Icons.photo_library_outlined,
+                                      title: 'Chưa có ảnh trong thư viện',
+                                    ),
+                                  for (final image in restaurant.images)
+                                    Card(
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Column(
+                                        children: [
+                                          Photo(
+                                            '${image['image_url'] ?? ''}',
+                                            height: 180,
+                                            width: double.infinity,
+                                          ),
+                                          ListTile(
+                                            title: Text(
+                                              _imageTypeLabel(
+                                                image['image_type'],
+                                              ),
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            subtitle:
+                                                (image['caption'] as String? ??
+                                                        '')
+                                                    .isNotEmpty
+                                                ? Text('${image['caption']}')
+                                                : null,
+                                            trailing: IconButton(
+                                              tooltip: 'Xóa ảnh',
+                                              onPressed: () => _delete(
+                                                'restaurant_images',
+                                                '${image['id']}',
+                                                'ảnh này',
+                                              ),
+                                              icon: Icon(
+                                                Icons.delete_outline,
+                                                color: scheme.error,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              ListView(
+                                padding: const EdgeInsets.all(16),
+                                children: [
+                                  Card(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: Text(
+                                        'Video giới thiệu phải quay ngang, tối đa 60 giây, dung lượng tối đa 50 MB (MP4, WebM, MOV).',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  if (videos.isEmpty)
+                                    FilledButton.icon(
+                                      onPressed: () => _video(null),
+                                      icon: const Icon(Icons.videocam_outlined),
+                                      label: const Text('Thêm video giới thiệu'),
+                                    ),
+                                  for (final video in videos)
+                                    Card(
+                                      child: Column(
+                                        children: [
+                                          ListTile(
+                                            leading: Icon(
+                                              Icons.play_circle_fill_rounded,
+                                              color: scheme.primary,
+                                              size: 34,
+                                            ),
+                                            title: Text(
+                                              '${video['title'] ?? 'Video giới thiệu'}',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                            subtitle: const Text(
+                                              'Chạm để phát video',
+                                            ),
+                                            onTap: () => openPage(
+                                              context,
+                                              VideoScreen(
+                                                '${video['video_url']}',
+                                              ),
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              12,
+                                              0,
+                                              12,
+                                              10,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                OutlinedButton(
+                                                  onPressed: () =>
+                                                      _video(video),
+                                                  style: OutlinedButton.styleFrom(
+                                                    minimumSize: const Size(
+                                                      0,
+                                                      38,
+                                                    ),
+                                                  ),
+                                                  child: const Text(
+                                                    'Thay video',
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                TextButton(
+                                                  onPressed: () => _delete(
+                                                    'restaurant_videos',
+                                                    '${video['id']}',
+                                                    'video giới thiệu',
+                                                  ),
+                                                  style: TextButton.styleFrom(
+                                                    foregroundColor:
+                                                        scheme.error,
+                                                  ),
+                                                  child: const Text(
+                                                    'Xóa video',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                 ],
                               ),
                             ],
                           ),
                         ),
-                    ],
-                  ),
-                );
-              },
-            ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+      ),
     );
   }
 }
@@ -385,48 +541,79 @@ class _DishEditorState extends State<_DishEditor> {
           children: [
             TextFormField(
               controller: _name,
-              decoration: const InputDecoration(labelText: 'Tên món'),
-              validator: requiredText,
+              maxLength: 160,
+              decoration: const InputDecoration(
+                labelText: 'Tên món',
+                counterText: '',
+              ),
+              validator: (v) =>
+                  maxLengthError(v, 160, 'Tên món', required: true),
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _description,
+              maxLength: 5000,
               decoration: const InputDecoration(labelText: 'Mô tả'),
               maxLines: 3,
+              validator: (v) => maxLengthError(v, 5000, 'Mô tả'),
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _price,
-              decoration: const InputDecoration(labelText: 'Giá (đ)'),
-              keyboardType: TextInputType.number,
-              validator: (v) {
-                final p = double.tryParse(v?.trim() ?? '');
-                return p == null || !p.isFinite || p < 0
-                    ? 'Nhập giá không âm hợp lệ.'
-                    : null;
-              },
+              maxLength: 13,
+              decoration: const InputDecoration(
+                labelText: 'Giá (đ)',
+                counterText: '',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              validator: (v) => priceError(v),
             ),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _sort,
-              decoration: const InputDecoration(labelText: 'Thứ tự hiển thị'),
+              maxLength: 6,
+              decoration: const InputDecoration(
+                labelText: 'Thứ tự hiển thị',
+                counterText: '',
+              ),
               keyboardType: TextInputType.number,
-              validator: (v) => (int.tryParse(v?.trim() ?? '') ?? -1) < 0
-                  ? 'Nhập số nguyên không âm.'
-                  : null,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              validator: sortOrderError,
             ),
+            const SizedBox(height: 8),
             SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: const Text('Món đặc trưng'),
               value: _signature,
               onChanged: (v) => setState(() => _signature = v),
             ),
-            Photo(_thumbnail),
-            OutlinedButton(
-              onPressed: _upload,
-              child: const Text('Chọn ảnh món ăn'),
+            const SizedBox(height: 8),
+            Photo(
+              _thumbnail,
+              height: 160,
+              borderRadius: BorderRadius.circular(14),
+              fallbackCategory: _name.text,
             ),
-            if (_thumbnail.isNotEmpty)
-              TextButton(
-                onPressed: () => setState(() => _thumbnail = ''),
-                child: const Text('Gỡ ảnh món ăn'),
-              ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _upload,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Chọn ảnh món ăn'),
+                  ),
+                ),
+                if (_thumbnail.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: () => setState(() => _thumbnail = ''),
+                    child: const Text('Gỡ ảnh'),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 20),
             FilledButton(
               onPressed: _busy ? null : _save,
               child: Text(_busy ? 'Đang lưu…' : 'Lưu món ăn'),

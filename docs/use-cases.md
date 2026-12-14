@@ -28,7 +28,7 @@
 
 ## AI mới
 - Chat tiếng Việt, lịch sử từng người dùng, hội thoại nhiều lượt.
-- Backend chọn dữ liệu quán/món công khai rồi gọi Groq; kiểm tra ID gợi ý và dựng thông tin quán từ dữ liệu thật.
+- Backend chọn dữ liệu quán/món công khai rồi gọi Gemini API; kiểm tra ID gợi ý và dựng thông tin quán từ dữ liệu thật.
 - Key chỉ server, xác thực người dùng, giới hạn tần suất, báo lỗi thật khi timeout/hết hạn mức/mất mạng.
 - Giá/giờ trong catalog không bảo đảm thực tế tức thời; không suy luận an toàn dị ứng khi không có dữ liệu.
 
@@ -40,4 +40,4 @@
 - Báo cáo review, thông báo, đặt hàng/thanh toán không có triển khai thực trong web đã khảo sát, không tự thêm.
 
 ## Trạng thái kiểm chứng
-Source đang triển khai. Tính tương đương nghiệp vụ cần đối chiếu bằng các kịch bản ở `testing.md` sau khi tạo Supabase riêng và cấu hình Groq; không coi build APK hoặc màn hình thiếu cấu hình là bằng chứng chức năng live đã chạy.
+Source đang triển khai. Tính tương đương nghiệp vụ cần đối chiếu bằng các kịch bản ở `testing.md` sau khi tạo Supabase riêng và cấu hình Gemini API; không coi build APK hoặc màn hình thiếu cấu hình là bằng chứng chức năng live đã chạy.

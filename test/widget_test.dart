@@ -47,4 +47,25 @@ void main() {
     expect(find.text('Mật khẩu chưa khớp.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('forgot password switches to OTP reset flow', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AuthScreen()));
+    await tester.ensureVisible(find.text('Quên mật khẩu?'));
+    await tester.tap(find.text('Quên mật khẩu?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Khôi phục mật khẩu'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Gửi mã xác nhận'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('recovery screen shows new password fields and sign out action', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: AuthScreen(recovery: true)));
+    expect(find.text('Đặt mật khẩu mới'), findsOneWidget);
+    expect(find.text('Mật khẩu mới'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Lưu mật khẩu'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Hủy và đăng xuất'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

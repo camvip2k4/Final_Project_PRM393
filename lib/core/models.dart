@@ -123,12 +123,78 @@ String normalizeSearch(String text) {
 
 String? requiredText(String? value) =>
     value == null || value.trim().isEmpty ? 'Vui lòng nhập thông tin.' : null;
-String? emailError(String? value) =>
-    RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value?.trim() ?? '')
-    ? null
-    : 'Email không hợp lệ.';
-String? passwordError(String? value) =>
-    (value?.length ?? 0) >= 8 ? null : 'Mật khẩu cần ít nhất 8 ký tự.';
+String? emailError(String? value) {
+  final text = value?.trim() ?? '';
+  if (text.length > 254) return 'Email tối đa 254 ký tự.';
+  return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(text)
+      ? null
+      : 'Email không hợp lệ.';
+}
+
+String? passwordError(String? value) {
+  final text = value ?? '';
+  if (text.length < 8) return 'Mật khẩu cần ít nhất 8 ký tự.';
+  if (text.trim().isEmpty) return 'Mật khẩu không được chỉ gồm khoảng trắng.';
+  if (text.length > 72) return 'Mật khẩu tối đa 72 ký tự.';
+  return null;
+}
+
+String? fullNameError(String? value) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return 'Vui lòng nhập thông tin.';
+  if (text.length < 2) return 'Họ và tên cần ít nhất 2 ký tự.';
+  if (text.length > 120) return 'Họ và tên tối đa 120 ký tự.';
+  return null;
+}
+
+String? maxLengthError(
+  String? value,
+  int max,
+  String label, {
+  bool required = false,
+}) {
+  final text = value?.trim() ?? '';
+  if (required && text.isEmpty) return 'Vui lòng nhập thông tin.';
+  if (text.length > max) return '$label tối đa $max ký tự.';
+  return null;
+}
+
+String? priceError(String? value, {double? minimumPrice}) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return 'Vui lòng nhập thông tin.';
+  final n = double.tryParse(text);
+  if (n == null || !n.isFinite) return 'Nhập số hợp lệ.';
+  if (n < 0) return 'Giá không được âm.';
+  if (n > 9999999999.99) return 'Giá quá lớn (tối đa 9.999.999.999 đ).';
+  if (minimumPrice != null && n < minimumPrice) {
+    return 'Giá cao nhất phải từ giá thấp nhất trở lên.';
+  }
+  return null;
+}
+
+String? sortOrderError(String? value) {
+  final n = int.tryParse(value?.trim() ?? '');
+  return n == null || n < 0 || n > 999999
+      ? 'Nhập số nguyên từ 0 đến 999.999.'
+      : null;
+}
+
+String? slugError(String? value, {int max = 160}) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return 'Vui lòng nhập thông tin.';
+  if (text.length > max) return 'Đường dẫn tối đa $max ký tự.';
+  return RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(text)
+      ? null
+      : 'Chỉ dùng chữ thường không dấu, số và dấu gạch nối.';
+}
+
+String? phoneError(String? value, {bool required = false}) {
+  final text = value?.trim() ?? '';
+  if (text.isEmpty) return required ? 'Vui lòng nhập số điện thoại.' : null;
+  return RegExp(r'^0\d{9}$').hasMatch(text)
+      ? null
+      : 'Số điện thoại phải gồm đúng 10 chữ số (bắt đầu bằng 0).';
+}
 String? reviewError(String? value) =>
     (value?.trim().length ?? 0) >= 20 && (value?.trim().length ?? 0) <= 5000
     ? null
@@ -137,3 +203,46 @@ String slugify(String text) =>
     normalizeSearch(text)
         .replaceAll(RegExp('[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-|-$'), '');
+
+String formatTimeShort(dynamic time) {
+  final raw = '$time'.trim();
+  final match = RegExp(r'^([01]?\d|2[0-3]):([0-5]\d)').firstMatch(raw);
+  if (match == null) return '';
+  final h = match.group(1)!.padLeft(2, '0');
+  final m = match.group(2)!;
+  return '$h:$m';
+}
+
+String formatDate(dynamic iso) {
+  final raw = '$iso'.trim();
+  if (raw.isEmpty || raw == 'null') return '';
+  final dt = DateTime.tryParse(raw)?.toLocal();
+  if (dt == null) return '';
+  final d = dt.day.toString().padLeft(2, '0');
+  final m = dt.month.toString().padLeft(2, '0');
+  return '$d/$m/${dt.year}';
+}
+
+String formatDistance(double km) {
+  if (!km.isFinite || km < 0) return '';
+  if (km < 1) return '${(km * 1000).round()} m';
+  return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+}
+
+String openDaysLabel(dynamic days) {
+  final list = (days as List? ?? const []).whereType<int>().toSet().toList()
+    ..sort();
+  if (list.isEmpty) return 'Chưa có lịch mở cửa';
+  if (list.length == 7) return 'Mở cả tuần';
+  if (list.length == 6 && !list.contains(7)) return 'Thứ 2 – Thứ 7';
+  const names = {
+    1: 'T2',
+    2: 'T3',
+    3: 'T4',
+    4: 'T5',
+    5: 'T6',
+    6: 'T7',
+    7: 'CN',
+  };
+  return list.map((d) => names[d] ?? '$d').join(', ');
+}

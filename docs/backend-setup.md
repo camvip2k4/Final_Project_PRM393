@@ -1,4 +1,4 @@
-# Supabase riêng và Groq
+# Supabase riêng và Gemini API
 
 ## Ranh giới an toàn
 Không áp dụng SQL vào database web tham khảo. Tạo project Supabase riêng dành cho PRM393. Trước mọi schema/data change trên một database đã có dữ liệu, tạo backup và kiểm tra khả năng khôi phục; không dùng reset để sửa nhanh database thật.
@@ -34,21 +34,25 @@ com.prm393.holafood://auth-callback
 
 Bật xác thực email và cấu hình email/SMTP cho hạn mức demo thực tế. Google login cần bật Google provider và cấu hình OAuth client của chính project mới; không dùng OAuth secret của web. AndroidManifest đã đăng ký callback, Supabase Flutter xử lý phiên theo PKCE; email recovery và lời mời owner mở lại app.
 
-## Cấu hình Groq
-Tạo key trong Groq Console theo lựa chọn của người dùng. Key được lưu trong secrets của Supabase Edge Functions, không trong config/local.json hoặc Dart.
+## Cấu hình Gemini API (Chatbot)
+Tạo API key miễn phí tại Google AI Studio (`https://aistudio.google.com/`). Key được lưu trong secrets của Supabase Edge Functions, không đưa vào `config/local.json` hoặc mã nguồn Dart.
 
-Backend cần các biến: GROQ_API_KEY, GROQ_MODEL cùng biến Supabase do nền tảng cung cấp (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY). Chọn model còn hoạt động theo tài liệu Groq; tài liệu API tại thời điểm triển khai minh họa `llama-3.3-70b-versatile`, nhưng source yêu cầu GROQ_MODEL rõ ràng thay vì cam kết tên model tồn tại mãi.
+Backend cần các biến: `GEMINI_API_KEY` (bắt buộc) và `GEMINI_MODEL` (tùy chọn, mặc định `gemini-3.5-flash-lite`), cùng các biến Supabase do nền tảng tự cung cấp (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
 
-Có thể nhập secrets trong Supabase Dashboard. Nếu dùng CLI, chạy lệnh thiết lập theo cú pháp CLI hiện tại bằng tệp bí mật local, không đặt giá trị trực tiếp trong command history và không commit tệp. Không sử dụng credential web cũ.
+Có thể nhập secrets trong Supabase Dashboard → Edge Functions → Secrets, hoặc dùng Supabase CLI:
 
 ```sh
+supabase secrets set GEMINI_API_KEY=your_key GEMINI_MODEL=gemini-3.5-flash-lite
 supabase functions deploy food-chat
 supabase functions deploy admin-create-owner
 ```
 
 Config `verify_jwt=false` không có nghĩa bỏ xác thực: mỗi handler tự kiểm tra bearer với Supabase Auth để hỗ trợ signing keys mới, rồi kiểm tra tài khoản active/role. Không bỏ các bước này.
 
-Chatbot chỉ gửi câu hỏi/lịch sử cần thiết và catalog công khai sang Groq. ID đề xuất phải hợp lệ trong catalog. Chi phí/hạn mức do tài khoản Groq và Supabase quyết định; chưa gọi dịch vụ thật khi chưa được cấu hình.
+Chatbot chỉ gửi câu hỏi/lịch sử cần thiết và catalog công khai sang Gemini API. ID đề xuất phải hợp lệ trong catalog.
+
+## Dữ liệu thật Hòa Lạc (`supabase/seed_hoalac_real.sql`)
+Để demo và test phong phú với các quán ăn có thật quanh khu vực Hòa Lạc - Tân Xã - Thạch Hòa (1988 BBQ, The Hill BBQ, Gà Ri Thành Luân, Nhà hàng 379 Minh Nga, Cơm Niêu Phú Ông, Phở Cồ, Highlands Coffee FPT, Hola Sun Coffee, Mixue Tân Xã, Tê Tê Chicken…), mở Supabase SQL Editor sau khi đã chạy 6 file trong `supabase/migrations/`, dán toàn bộ `supabase/seed_hoalac_real.sql` rồi bấm Run.
 
 ## Dữ liệu ban đầu
 Theo yêu cầu bổ sung, `supabase/seed.sql` cung cấp **dữ liệu mẫu để thử nghiệm** trích từ `Project/HolaFood/data.md`: 10 danh mục, 10 quán, 11 liên kết quán–danh mục và 35 món. Đây không phải catalog doanh nghiệp đã xác minh. `FoodiHoLa.md` mục 11.4 chỉ chứa tập con trùng 10 danh mục/2 quán; ưu tiên bản đầy đủ data.md (ví dụ Phở Hòa Lạc đóng 14:00 thay vì 11:00 ở bản SQL phác thảo).

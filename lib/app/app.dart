@@ -1,48 +1,35 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../core/app_preferences.dart';
 import '../core/session_controller.dart';
+import '../core/theme.dart';
 import '../core/widgets.dart';
+import '../features/ai_chat/chat_screen.dart';
 import '../features/auth/auth_screen.dart';
 import '../features/discovery/discovery_screen.dart';
-import '../features/ai_chat/chat_screen.dart';
+import '../features/discovery/map_screen.dart';
 import '../features/profile/profile_screen.dart';
 
 class HolaFoodApp extends StatelessWidget {
   const HolaFoodApp({super.key, this.ready = false, this.startupError});
   final bool ready;
   final String? startupError;
+
   @override
   Widget build(BuildContext context) {
-    const orange = Color(0xFFAC3D12);
-    ThemeData theme(Brightness brightness) => ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: orange,
-        brightness: brightness,
-      ),
-      scaffoldBackgroundColor: brightness == Brightness.light
-          ? const Color(0xFFFFFBF6)
-          : null,
-      appBarTheme: const AppBarTheme(centerTitle: false),
-      inputDecorationTheme: const InputDecorationTheme(
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(12)),
-        ),
-      ),
-      cardTheme: const CardThemeData(
-        elevation: 0,
-        margin: EdgeInsets.symmetric(vertical: 6),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(12)),
-        ),
-      ),
-    );
+    AppPreferences? prefs;
+    try {
+      prefs = context.watch<AppPreferences?>();
+    } catch (_) {
+      prefs = null;
+    }
     return MaterialApp(
       title: 'HolaFood',
       debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
+      theme: HolaTheme.light(),
+      darkTheme: HolaTheme.dark(),
+      themeMode: prefs?.themeMode ?? ThemeMode.system,
       home: ready ? const AppShell() : SetupScreen(error: startupError),
     );
   }
@@ -59,7 +46,9 @@ class SetupScreen extends StatelessWidget {
       title: error == null
           ? 'Cần cấu hình kết nối'
           : 'Chưa khởi tạo được ứng dụng',
-      detail: error ?? 'Source đã sẵn sàng nhưng chưa kết nối Supabase riêng. Cấu hình SUPABASE_URL và SUPABASE_PUBLISHABLE_KEY bằng --dart-define hoặc tệp cấu hình chạy. Không đưa Groq key vào ứng dụng.',
+      detail:
+          error ??
+          'Source đã sẵn sàng nhưng chưa kết nối Supabase riêng. Cấu hình SUPABASE_URL và SUPABASE_PUBLISHABLE_KEY bằng --dart-define hoặc tệp cấu hình chạy.',
     ),
   );
 }
@@ -74,11 +63,15 @@ class _AppShellState extends State<AppShell> {
   int tab = 0;
   String? previousUser;
   bool previousRecovery = false;
+
   @override
   void initState() {
     super.initState();
     final repo = context.read<SessionController>().repository;
     previousUser = repo.userId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<AppPreferences>().setUser(previousUser);
+    });
     repo.rpc('track_app_visit', {}).catchError((_) => null);
   }
 
@@ -89,67 +82,56 @@ class _AppShellState extends State<AppShell> {
     if (user != previousUser || (session.recovering && !previousRecovery)) {
       previousUser = user;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+        if (!mounted) return;
+        context.read<AppPreferences>().setUser(user);
+        Navigator.of(context).popUntil((route) => route.isFirst);
       });
     }
     previousRecovery = session.recovering;
     if (session.recovering) return const AuthScreen(recovery: true);
-    final titles = [
-      'Khám phá Hòa Lạc',
-      'Bản đồ quán ăn',
-      'Trợ lý ăn uống',
-      'Tài khoản',
-    ];
+
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'HolaFood',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            Text(titles[tab], style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-      ),
       body: IndexedStack(
         index: tab,
-        children: const [
-          DiscoveryScreen(),
-          DiscoveryScreen(map: true),
-          ChatScreen(),
-          ProfileScreen(),
+        children: [
+          DiscoveryScreen(onOpenMap: () => setState(() => tab = 1)),
+          const MapScreen(),
+          const ChatScreen(),
+          const ProfileScreen(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (value) => setState(() => tab = value),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Khám phá',
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map),
-            label: 'Bản đồ',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.forum_outlined),
-            selectedIcon: Icon(Icons.forum),
-            label: 'Trợ lý AI',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Tài khoản',
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          selectedIndex: tab,
+          onDestinationSelected: (value) => setState(() => tab = value),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore_rounded),
+              label: 'Khám phá',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.map_outlined),
+              selectedIcon: Icon(Icons.map_rounded),
+              label: 'Bản đồ',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.forum_outlined),
+              selectedIcon: Icon(Icons.forum_rounded),
+              label: 'Trợ lý AI',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Tài khoản',
+            ),
+          ],
+        ),
       ),
     );
   }

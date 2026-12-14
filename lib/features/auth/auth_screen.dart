@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -23,36 +24,71 @@ class _AuthScreenState extends State<AuthScreen> {
   final name = TextEditingController();
   final phone = TextEditingController();
   final confirmation = TextEditingController();
-  bool register = false, forgot = false, busy = false, hidden = true;
+  final otp = TextEditingController();
+  bool register = false, forgot = false, otpSent = false, busy = false, hidden = true;
+
   @override
   void dispose() {
-    for (final c in [email, password, name, phone, confirmation]) {
+    for (final c in [email, password, name, phone, confirmation, otp]) {
       c.dispose();
     }
     super.dispose();
   }
 
+  Future<void> _sendOtp() async {
+    setState(() => busy = true);
+    final auth = context.read<Repository>().client.auth;
+    try {
+      await auth.resetPasswordForEmail(email.text.trim());
+      if (!mounted) return;
+      otp.clear();
+      password.clear();
+      confirmation.clear();
+      setState(() => otpSent = true);
+      message(
+        context,
+        'Đã gửi mã xác nhận về email. Kiểm tra hộp thư (hoặc thư rác).',
+      );
+    } catch (error) {
+      if (mounted) message(context, readableError(error));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> submit() async {
     if (!form.currentState!.validate()) return;
+    if (forgot && !otpSent) {
+      await _sendOtp();
+      return;
+    }
     setState(() => busy = true);
     final auth = context.read<Repository>().client.auth;
     try {
       if (widget.recovery) {
+        final session = context.read<SessionController>();
+        final messenger = ScaffoldMessenger.of(context);
         await auth.updateUser(UserAttributes(password: password.text));
-        if (!mounted) return;
-        context.read<SessionController>().finishRecovery();
-        message(context, 'Đã đổi mật khẩu.');
-      } else if (forgot) {
-        await auth.resetPasswordForEmail(
-          email.text.trim(),
-          redirectTo: authRedirect,
+        session.finishRecovery();
+        await session.refresh();
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Đã đổi mật khẩu thành công.')),
         );
-        if (mounted) {
-          message(
-            context,
-            'Nếu email hợp lệ, bạn sẽ nhận được liên kết khôi phục.',
-          );
-        }
+        if (mounted && Navigator.of(context).canPop()) Navigator.pop(context);
+      } else if (forgot && otpSent) {
+        final session = context.read<SessionController>();
+        final messenger = ScaffoldMessenger.of(context);
+        await auth.verifyOTP(
+          type: OtpType.recovery,
+          email: email.text.trim(),
+          token: otp.text.trim(),
+        );
+        session.startRecovery();
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Xác thực thành công! Hãy đặt mật khẩu mới.'),
+          ),
+        );
       } else if (register) {
         await auth.signUp(
           email: email.text.trim(),
@@ -84,160 +120,294 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final title = widget.recovery
         ? 'Đặt mật khẩu mới'
         : forgot
-        ? 'Khôi phục mật khẩu'
+        ? (otpSent ? 'Nhập mã xác nhận' : 'Khôi phục mật khẩu')
         : register
         ? 'Tạo tài khoản'
         : 'Chào bạn trở lại';
+    final showPasswordFields = !forgot;
+    final showConfirmField = register || widget.recovery;
+
     return Scaffold(
       appBar: AppBar(title: const Text('HolaFood')),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
+          constraints: const BoxConstraints(maxWidth: 460),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    Icons.ramen_dining,
-                    color: Theme.of(context).colorScheme.primary,
-                    size: 56,
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text('Khám phá hương vị Hòa Lạc cùng cộng đồng.'),
-                  const SizedBox(height: 24),
-                  if (register) ...[
-                    TextFormField(
-                      controller: name,
-                      decoration: const InputDecoration(labelText: 'Họ và tên'),
-                      validator: requiredText,
-                      textCapitalization: TextCapitalization.words,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Số điện thoại (tùy chọn)',
-                      ),
-                      keyboardType: TextInputType.phone,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (!widget.recovery) ...[
-                    TextFormField(
-                      controller: email,
-                      decoration: const InputDecoration(labelText: 'Email'),
-                      validator: emailError,
-                      keyboardType: TextInputType.emailAddress,
-                      autofillHints: const [AutofillHints.email],
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (!forgot) ...[
-                    TextFormField(
-                      controller: password,
-                      obscureText: hidden,
-                      validator: passwordError,
-                      decoration: InputDecoration(
-                        labelText: 'Mật khẩu',
-                        suffixIcon: IconButton(
-                          tooltip: hidden ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
-                          onPressed: () => setState(() => hidden = !hidden),
-                          icon: Icon(
-                            hidden
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
+            padding: const EdgeInsets.all(20),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Form(
+                  key: form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: scheme.primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Icon(
+                            forgot || widget.recovery
+                                ? Icons.lock_reset_rounded
+                                : Icons.ramen_dining_rounded,
+                            color: scheme.primary,
+                            size: 40,
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (register || widget.recovery) ...[
-                    TextFormField(
-                      controller: confirmation,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Nhập lại mật khẩu',
+                      const SizedBox(height: 18),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
                       ),
-                      validator: (v) =>
-                          v == password.text ? null : 'Mật khẩu chưa khớp.',
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  FilledButton(
-                    onPressed: busy ? null : submit,
-                    child: Text(
-                      busy
-                          ? 'Đang xử lý…'
-                          : widget.recovery
-                          ? 'Lưu mật khẩu'
-                          : forgot
-                          ? 'Gửi liên kết'
-                          : register
-                          ? 'Đăng ký'
-                          : 'Đăng nhập',
-                    ),
-                  ),
-                  if (!widget.recovery) ...[
-                    if (!register && !forgot)
-                      OutlinedButton.icon(
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                await perform(
-                                  context,
-                                  () async {
-                                    await context
-                                        .read<Repository>()
-                                        .client
-                                        .auth
-                                        .signInWithOAuth(
-                                          OAuthProvider.google,
-                                          redirectTo: authRedirect,
-                                        );
-                                  },
-                                  success:
-                                      'Tiếp tục đăng nhập trong trình duyệt.',
-                                );
-                              },
-                        icon: const Icon(Icons.login),
-                        label: const Text('Tiếp tục với Google'),
-                      ),
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () => setState(() {
-                              register = !register;
-                              forgot = false;
-                            }),
-                      child: Text(
-                        register
-                            ? 'Đã có tài khoản? Đăng nhập'
-                            : 'Chưa có tài khoản? Đăng ký',
-                      ),
-                    ),
-                    if (!register)
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => setState(() => forgot = !forgot),
-                        child: Text(
-                          forgot ? 'Quay lại đăng nhập' : 'Quên mật khẩu?',
+                      const SizedBox(height: 6),
+                      Text(
+                        widget.recovery
+                            ? 'Nhập mật khẩu mới cho tài khoản của bạn.'
+                            : forgot && otpSent
+                            ? 'Nhập mã xác nhận đã gửi tới ${email.text.trim()}.'
+                            : forgot
+                            ? 'Nhập email tài khoản của bạn để nhận mã khôi phục.'
+                            : 'Khám phá hương vị Hòa Lạc cùng cộng đồng.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                  ],
-                ],
+                      const SizedBox(height: 22),
+                      if (register) ...[
+                        TextFormField(
+                          controller: name,
+                          maxLength: 120,
+                          decoration: const InputDecoration(
+                            labelText: 'Họ và tên',
+                            prefixIcon: Icon(Icons.person_outline_rounded),
+                            counterText: '',
+                          ),
+                          validator: fullNameError,
+                          textCapitalization: TextCapitalization.words,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Số điện thoại (tùy chọn)',
+                            prefixIcon: Icon(Icons.phone_outlined),
+                            counterText: '',
+                          ),
+                          keyboardType: TextInputType.phone,
+                          maxLength: 10,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          validator: (v) => phoneError(v),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (!widget.recovery && !(forgot && otpSent)) ...[
+                        TextFormField(
+                          controller: email,
+                          maxLength: 254,
+                          decoration: const InputDecoration(
+                            labelText: 'Email',
+                            prefixIcon: Icon(Icons.mail_outline_rounded),
+                            counterText: '',
+                          ),
+                          validator: emailError,
+                          keyboardType: TextInputType.emailAddress,
+                          autofillHints: const [AutofillHints.email],
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (forgot && otpSent) ...[
+                        TextFormField(
+                          controller: otp,
+                          keyboardType: TextInputType.number,
+                          maxLength: 10,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 4,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          decoration: const InputDecoration(
+                            labelText: 'Mã xác nhận (OTP)',
+                            hintText: 'Nhập mã từ email',
+                            prefixIcon: Icon(Icons.pin_outlined),
+                            counterText: '',
+                          ),
+                          validator: (v) =>
+                              RegExp(r'^\d{6,10}$').hasMatch(v?.trim() ?? '')
+                              ? null
+                              : 'Nhập mã xác nhận (6–10 chữ số).',
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (showPasswordFields) ...[
+                        TextFormField(
+                          controller: password,
+                          obscureText: hidden,
+                          maxLength: 72,
+                          validator: passwordError,
+                          decoration: InputDecoration(
+                            labelText: widget.recovery
+                                ? 'Mật khẩu mới'
+                                : 'Mật khẩu',
+                            prefixIcon: const Icon(Icons.lock_outline_rounded),
+                            counterText: '',
+                            suffixIcon: IconButton(
+                              tooltip:
+                                  hidden ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                              onPressed: () =>
+                                  setState(() => hidden = !hidden),
+                              icon: Icon(
+                                hidden
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (showConfirmField) ...[
+                        TextFormField(
+                          controller: confirmation,
+                          obscureText: true,
+                          maxLength: 72,
+                          decoration: const InputDecoration(
+                            labelText: 'Nhập lại mật khẩu',
+                            prefixIcon: Icon(Icons.lock_reset_rounded),
+                            counterText: '',
+                          ),
+                          validator: (v) => (v == null || v.isEmpty)
+                              ? 'Vui lòng nhập lại mật khẩu.'
+                              : v == password.text
+                              ? null
+                              : 'Mật khẩu chưa khớp.',
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      FilledButton(
+                        onPressed: busy ? null : submit,
+                        child: Text(
+                          busy
+                              ? 'Đang xử lý…'
+                              : widget.recovery
+                              ? 'Lưu mật khẩu'
+                              : forgot
+                              ? (otpSent
+                                    ? 'Xác nhận mã'
+                                    : 'Gửi mã xác nhận')
+                              : register
+                              ? 'Đăng ký'
+                              : 'Đăng nhập',
+                        ),
+                      ),
+                      if (forgot && otpSent) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            TextButton(
+                              onPressed: busy ? null : _sendOtp,
+                              child: const Text('Gửi lại mã'),
+                            ),
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => setState(() {
+                                      otpSent = false;
+                                      otp.clear();
+                                    }),
+                              child: const Text('Đổi email khác'),
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (widget.recovery && !Navigator.of(context).canPop()) ...[
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => context.read<SessionController>().signOut(),
+                          child: const Text('Hủy và đăng xuất'),
+                        ),
+                      ],
+                      if (!widget.recovery) ...[
+                        if (!register && !forgot) ...[
+                          const SizedBox(height: 10),
+                          OutlinedButton.icon(
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    await perform(
+                                      context,
+                                      () async {
+                                        await context
+                                            .read<Repository>()
+                                            .client
+                                            .auth
+                                            .signInWithOAuth(
+                                              OAuthProvider.google,
+                                              redirectTo: authRedirect,
+                                            );
+                                      },
+                                      success:
+                                          'Tiếp tục đăng nhập trong trình duyệt.',
+                                    );
+                                  },
+                            icon: const Icon(Icons.login_rounded),
+                            label: const Text('Tiếp tục với Google'),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        if (!forgot)
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() {
+                                    register = !register;
+                                    forgot = false;
+                                    otpSent = false;
+                                  }),
+                            child: Text(
+                              register
+                                  ? 'Đã có tài khoản? Đăng nhập'
+                                  : 'Chưa có tài khoản? Đăng ký',
+                            ),
+                          ),
+                        if (!register)
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() {
+                                    forgot = !forgot;
+                                    otpSent = false;
+                                    otp.clear();
+                                  }),
+                            child: Text(
+                              forgot ? 'Quay lại đăng nhập' : 'Quên mật khẩu?',
+                            ),
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

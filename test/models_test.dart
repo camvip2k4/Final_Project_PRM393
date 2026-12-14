@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:holafood_mobile/core/models.dart';
+import 'package:holafood_mobile/core/widgets.dart';
 
 void main() {
   Restaurant restaurant({
@@ -71,7 +72,29 @@ void main() {
   test('boundary validation rejects invalid emails and short reviews', () {
     expect(emailError('name@example.com'), isNull);
     expect(emailError('name@'), isNotNull);
+    expect(emailError('${List.filled(245, 'a').join()}@example.com'), isNotNull);
+    expect(phoneError(''), isNull);
+    expect(phoneError('', required: true), isNotNull);
+    expect(phoneError('0912345678'), isNull);
+    expect(phoneError('091234567'), isNotNull);
+    expect(phoneError('09123456789'), isNotNull);
+    expect(phoneError('1912345678'), isNotNull);
     expect(passwordError('1234567'), isNotNull);
+    expect(passwordError('        '), isNotNull);
+    expect(passwordError(List.filled(73, 'a').join()), isNotNull);
+    expect(fullNameError(''), 'Vui lòng nhập thông tin.');
+    expect(fullNameError('A'), isNotNull);
+    expect(fullNameError(List.filled(121, 'a').join()), isNotNull);
+    expect(fullNameError('Nguyễn Văn A'), isNull);
+    expect(priceError('-1'), isNotNull);
+    expect(priceError('10000000000'), isNotNull);
+    expect(priceError('19000', minimumPrice: 20000), isNotNull);
+    expect(priceError('25000', minimumPrice: 20000), isNull);
+    expect(sortOrderError('-1'), isNotNull);
+    expect(sortOrderError('1000000'), isNotNull);
+    expect(sortOrderError('10'), isNull);
+    expect(slugError('a-b'), isNull);
+    expect(slugError('A_b'), isNotNull);
     expect(reviewError('ngon'), isNotNull);
     expect(reviewError('Một trải nghiệm rất đáng để thử.'), isNull);
     expect(reviewError(List.filled(5001, 'a').join()), isNotNull);
@@ -80,5 +103,12 @@ void main() {
   test('formatting and slug generation preserve intended text', () {
     expect(money(125000), '125.000 đ');
     expect(slugify('Bún bò Hòa Lạc!'), 'bun-bo-hoa-lac');
+    expect(formatTimeShort('08:30:00'), '08:30');
+    expect(formatTimeShort('invalid'), '');
+    expect(formatDistance(0.45), '450 m');
+    expect(formatDistance(2.34), '2,3 km');
+    expect(openDaysLabel([1, 2, 3, 4, 5, 6, 7]), 'Mở cả tuần');
+    expect(openDaysLabel([1, 2, 3, 4, 5, 6]), 'Thứ 2 – Thứ 7');
+    expect(readableError(StateError('Tệp quá lớn.')), 'Tệp quá lớn.');
   });
 }

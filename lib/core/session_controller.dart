@@ -81,6 +81,12 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void startRecovery() {
+    if (recovering) return;
+    recovering = true;
+    notifyListeners();
+  }
+
   void finishRecovery() {
     recovering = false;
     notifyListeners();

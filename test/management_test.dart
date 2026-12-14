@@ -9,7 +9,7 @@ void main() {
         'slug': 'quan-com-viet',
         'description': 'Cơm gia đình',
         'address': 'Hà Nội',
-        'phone': '+84 912 345 678',
+        'phone': '0912345678',
         'latitude': '-90',
         'longitude': '180',
         'open_time': '22:00',
@@ -40,6 +40,13 @@ void main() {
           reason: entry.key,
         );
       }
+      for (final badPhone in ['091234567', '09123456789', '1912345678']) {
+        expect(
+          restaurantFieldError('phone', badPhone),
+          isNotNull,
+          reason: badPhone,
+        );
+      }
     });
     test(
       'rejects out-of-range and non-finite coordinates and negative prices',
@@ -65,6 +72,15 @@ void main() {
         expect(
           restaurantFieldError('price_max', '20000', minimumPrice: 20000),
           isNull,
+        );
+        expect(restaurantFieldError('price_max', '10000000000'), isNotNull);
+        expect(
+          restaurantFieldError('name', List.filled(161, 'a').join()),
+          isNotNull,
+        );
+        expect(
+          restaurantFieldError('address', List.filled(501, 'a').join()),
+          isNotNull,
         );
       },
     );

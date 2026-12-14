@@ -32,7 +32,7 @@ npm exec --yes --package=deno@2.9.9 -- deno run --allow-read --allow-write --all
 - 6 SQL migrations và policy/RPC transaction suite đạt trong PGlite: role escalation, owner isolation, account blocking, protected aggregates/status, review uniqueness, pending media, atomic submit rollback, approval, helpful, chat ownership và lượt truy cập.
 - APK Release và bằng chứng cài/chạy Release: xem trạng thái cuối trong delivery-status.md; không suy ra thành công từ các dòng Debug ở trên.
 
-## Kịch bản bắt buộc sau cấu hình Supabase/Groq
+## Kịch bản bắt buộc sau cấu hình Supabase/Gemini API
 1. Khách chưa đăng nhập xem list/map/detail/menu/ảnh/video, search/filter/sort và mở chỉ đường; từ chối quyền định vị phải có thông báo, cấp quyền phải đưa camera đến vị trí.
 2. Đăng ký và xác thực email; đăng nhập email và Google; mở recovery từ form quên mật khẩu và cold start, đặt mật khẩu rồi đăng nhập lại.
 3. Customer sửa hồ sơ/ảnh; gửi review 5 tiêu chí với 5 ảnh/1video; kiểm tra private media trước duyệt. Gửi review trùng phải bị chặn ở database.
@@ -45,4 +45,4 @@ npm exec --yes --package=deno@2.9.9 -- deno run --allow-read --allow-write --all
 10. Cài APK Release có cấu hình, chạy lại các luồng trên bằng điện thoại thật; đo startup/scroll bằng Flutter DevTools, ghi máy/phiên bản và kết quả thay vì công bố số hiệu năng chưa đo.
 
 ## Giới hạn hiện tại
-Chưa có Supabase/Groq cấu hình thật nên chưa kiểm chứng đăng nhập email/OAuth, SMTP invitation, HTTP/PostgREST, upload/signed URLs, AI trả lời thật hoặc concurrency nhiều kết nối. Chưa có điện thoại vật lý. Không được gọi các mục này là đã pass chỉ vì unit test hoặc APK build đạt.
+Chưa có Supabase/Gemini API cấu hình thật nên chưa kiểm chứng đăng nhập email/OAuth, SMTP invitation, HTTP/PostgREST, upload/signed URLs, AI trả lời thật hoặc concurrency nhiều kết nối. Chưa có điện thoại vật lý. Không được gọi các mục này là đã pass chỉ vì unit test hoặc APK build đạt.
