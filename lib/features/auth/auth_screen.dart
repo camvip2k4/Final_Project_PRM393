@@ -25,7 +25,12 @@ class _AuthScreenState extends State<AuthScreen> {
   final phone = TextEditingController();
   final confirmation = TextEditingController();
   final otp = TextEditingController();
-  bool register = false, forgot = false, otpSent = false, busy = false, hidden = true;
+  bool register = false,
+      signupOtpSent = false,
+      forgot = false,
+      otpSent = false,
+      busy = false,
+      hidden = true;
 
   @override
   void dispose() {
@@ -48,6 +53,24 @@ class _AuthScreenState extends State<AuthScreen> {
       message(
         context,
         'Đã gửi mã xác nhận về email. Kiểm tra hộp thư (hoặc thư rác).',
+      );
+    } catch (error) {
+      if (mounted) message(context, readableError(error));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _resendSignupOtp() async {
+    setState(() => busy = true);
+    final auth = context.read<Repository>().client.auth;
+    try {
+      await auth.resend(type: OtpType.signup, email: email.text.trim());
+      if (!mounted) return;
+      otp.clear();
+      message(
+        context,
+        'Đã gửi lại mã xác nhận về email.',
       );
     } catch (error) {
       if (mounted) message(context, readableError(error));
@@ -89,19 +112,40 @@ class _AuthScreenState extends State<AuthScreen> {
             content: Text('Xác thực thành công! Hãy đặt mật khẩu mới.'),
           ),
         );
+      } else if (register && signupOtpSent) {
+        final session = context.read<SessionController>();
+        final messenger = ScaffoldMessenger.of(context);
+        await auth.verifyOTP(
+          type: OtpType.signup,
+          email: email.text.trim(),
+          token: otp.text.trim(),
+        );
+        await session.refresh();
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Xác thực tài khoản thành công!')),
+        );
+        if (mounted && Navigator.of(context).canPop()) Navigator.pop(context);
       } else if (register) {
-        await auth.signUp(
+        final session = context.read<SessionController>();
+        final response = await auth.signUp(
           email: email.text.trim(),
           password: password.text,
-          emailRedirectTo: authRedirect,
           data: {'full_name': name.text.trim(), 'phone': phone.text.trim()},
         );
         if (!mounted) return;
-        message(
-          context,
-          'Đã gửi đăng ký. Kiểm tra email để xác thực tài khoản.',
-        );
-        setState(() => register = false);
+        if (response.session != null) {
+          await session.refresh();
+          if (!mounted) return;
+          message(context, 'Đăng ký thành công!');
+          if (Navigator.of(context).canPop()) Navigator.pop(context);
+        } else {
+          otp.clear();
+          setState(() => signupOtpSent = true);
+          message(
+            context,
+            'Đã gửi mã xác nhận về email. Kiểm tra hộp thư (hoặc thư rác).',
+          );
+        }
       } else {
         await auth.signInWithPassword(
           email: email.text.trim(),
@@ -121,15 +165,16 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final waitingOtp = (forgot && otpSent) || (register && signupOtpSent);
     final title = widget.recovery
         ? 'Đặt mật khẩu mới'
         : forgot
         ? (otpSent ? 'Nhập mã xác nhận' : 'Khôi phục mật khẩu')
         : register
-        ? 'Tạo tài khoản'
+        ? (signupOtpSent ? 'Xác thực email' : 'Tạo tài khoản')
         : 'Chào bạn trở lại';
-    final showPasswordFields = !forgot;
-    final showConfirmField = register || widget.recovery;
+    final showPasswordFields = !forgot && !waitingOtp;
+    final showConfirmField = (register && !signupOtpSent) || widget.recovery;
 
     return Scaffold(
       appBar: AppBar(title: const Text('HolaFood')),
@@ -156,6 +201,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           child: Icon(
                             forgot || widget.recovery
                                 ? Icons.lock_reset_rounded
+                                : register && signupOtpSent
+                                ? Icons.mark_email_read_outlined
                                 : Icons.ramen_dining_rounded,
                             color: scheme.primary,
                             size: 40,
@@ -177,6 +224,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             ? 'Nhập mã xác nhận đã gửi tới ${email.text.trim()}.'
                             : forgot
                             ? 'Nhập email tài khoản của bạn để nhận mã khôi phục.'
+                            : register && signupOtpSent
+                            ? 'Nhập mã xác nhận đã gửi tới ${email.text.trim()} để hoàn tất đăng ký.'
                             : 'Khám phá hương vị Hòa Lạc cùng cộng đồng.',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -184,7 +233,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                       const SizedBox(height: 22),
-                      if (register) ...[
+                      if (register && !signupOtpSent) ...[
                         TextFormField(
                           controller: name,
                           maxLength: 120,
@@ -214,7 +263,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                         const SizedBox(height: 14),
                       ],
-                      if (!widget.recovery && !(forgot && otpSent)) ...[
+                      if (!widget.recovery && !waitingOtp) ...[
                         TextFormField(
                           controller: email,
                           maxLength: 254,
@@ -229,7 +278,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                         const SizedBox(height: 14),
                       ],
-                      if (forgot && otpSent) ...[
+                      if (waitingOtp) ...[
                         TextFormField(
                           controller: otp,
                           keyboardType: TextInputType.number,
@@ -314,10 +363,34 @@ class _AuthScreenState extends State<AuthScreen> {
                                     ? 'Xác nhận mã'
                                     : 'Gửi mã xác nhận')
                               : register
-                              ? 'Đăng ký'
+                              ? (signupOtpSent
+                                    ? 'Xác nhận & hoàn tất'
+                                    : 'Đăng ký')
                               : 'Đăng nhập',
                         ),
                       ),
+                      if (register && signupOtpSent) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            TextButton(
+                              onPressed: busy ? null : _resendSignupOtp,
+                              child: const Text('Gửi lại mã'),
+                            ),
+                            TextButton(
+                              onPressed: busy
+                                  ? null
+                                  : () => setState(() {
+                                      register = false;
+                                      signupOtpSent = false;
+                                      otp.clear();
+                                    }),
+                              child: const Text('Quay lại đăng nhập'),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (forgot && otpSent) ...[
                         const SizedBox(height: 8),
                         Row(
@@ -376,12 +449,13 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ],
                         const SizedBox(height: 10),
-                        if (!forgot)
+                        if (!forgot && !waitingOtp)
                           TextButton(
                             onPressed: busy
                                 ? null
                                 : () => setState(() {
                                     register = !register;
+                                    signupOtpSent = false;
                                     forgot = false;
                                     otpSent = false;
                                   }),
@@ -391,7 +465,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   : 'Chưa có tài khoản? Đăng ký',
                             ),
                           ),
-                        if (!register)
+                        if (!register && !waitingOtp)
                           TextButton(
                             onPressed: busy
                                 ? null
