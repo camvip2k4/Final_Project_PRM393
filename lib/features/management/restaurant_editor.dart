@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/catalog_controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/session_controller.dart';
@@ -382,6 +385,9 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
           if (session.isAdmin) 'owner_id': _owner,
           'avatar_url': _avatar.isEmpty ? null : _avatar,
         }, _categories.toList());
+        if (mounted) {
+          unawaited(context.read<CatalogController>().refresh());
+        }
       }
       if (!mounted) return;
       message(

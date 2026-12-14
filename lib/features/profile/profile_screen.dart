@@ -156,8 +156,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return SafeArea(
       bottom: false,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      child: RefreshIndicator(
+        onRefresh: session.refresh,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           Card(
             child: Padding(
@@ -353,6 +355,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

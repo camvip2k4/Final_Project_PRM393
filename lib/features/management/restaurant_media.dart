@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/catalog_controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/session_controller.dart';
@@ -50,6 +53,7 @@ class _RestaurantMediaScreenState extends State<RestaurantMediaScreen> {
       if (mounted) {
         message(context, 'Đã lưu thay đổi.');
         _reload();
+        unawaited(context.read<CatalogController>().refresh());
       }
     } catch (e) {
       if (mounted) {
@@ -130,7 +134,10 @@ class _RestaurantMediaScreenState extends State<RestaurantMediaScreen> {
             _DishEditor(restaurantId: widget.restaurant.id, dish: existing),
       ),
     );
-    if (saved == true && mounted) _reload();
+    if (saved == true && mounted) {
+      _reload();
+      unawaited(context.read<CatalogController>().refresh());
+    }
   }
 
   String _imageTypeLabel(dynamic raw) => switch (raw) {

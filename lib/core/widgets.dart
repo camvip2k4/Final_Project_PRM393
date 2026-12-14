@@ -20,7 +20,23 @@ String readableError(Object error) {
   }
   final text = error.toString();
   if (text.contains('23505')) {
-    return 'Thông tin đã tồn tại. Mỗi tài khoản chỉ đánh giá một lần cho mỗi quán.';
+    if (text.toLowerCase().contains('slug')) {
+      return 'Đường dẫn (slug) này đã tồn tại. Vui lòng đổi tên hoặc chỉnh đường dẫn khác.';
+    }
+    if (text.toLowerCase().contains('review')) {
+      return 'Mỗi tài khoản chỉ đánh giá một lần cho mỗi quán.';
+    }
+    return 'Thông tin đã tồn tại.';
+  }
+  if (text.contains('Self lockout forbidden') ||
+      text.contains('Last active admin protected')) {
+    return 'Không thể tự khóa hoặc hạ quyền quản trị viên cuối cùng.';
+  }
+  if (text.contains('Pending request not found')) {
+    return 'Yêu cầu này đã được xử lý trước đó.';
+  }
+  if (text.contains('Account unavailable')) {
+    return 'Tài khoản hiện không hoạt động.';
   }
   if (text.contains('permission') || text.contains('42501')) {
     return 'Bạn không có quyền thực hiện thao tác này.';

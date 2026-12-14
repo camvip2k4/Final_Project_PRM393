@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/catalog_controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/session_controller.dart';
@@ -42,7 +45,12 @@ class _ReviewCardState extends State<ReviewCard> {
     );
     if (mounted) {
       setState(() => busy = false);
-      if (ok) widget.reload();
+      if (ok) {
+        widget.reload();
+        try {
+          unawaited(context.read<CatalogController>().refresh());
+        } catch (_) {}
+      }
     }
   }
 
@@ -384,6 +392,9 @@ class _ReviewEditorState extends State<ReviewEditor> {
           'content': content.text.trim(),
         });
         if (!mounted) return;
+        try {
+          unawaited(context.read<CatalogController>().refresh());
+        } catch (_) {}
         message(context, 'Đã cập nhật đánh giá, chờ quản trị viên duyệt lại.');
         Navigator.pop(context, true);
       } else {

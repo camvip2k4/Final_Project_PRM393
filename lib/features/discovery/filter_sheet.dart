@@ -13,6 +13,8 @@ Future<void> showCatalogFilterSheet(
   var sort = catalog.sort;
   var distanceKm = catalog.distanceKm;
   var openOnly = catalog.openOnly;
+  var resetEpoch = 0;
+  var clearCategory = false;
 
   await showModalBottomSheet<void>(
     context: context,
@@ -28,6 +30,7 @@ Future<void> showCatalogFilterSheet(
             24 + MediaQuery.viewInsetsOf(c).bottom,
           ),
           child: Column(
+            key: ValueKey('filter-$resetEpoch'),
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -49,7 +52,8 @@ Future<void> showCatalogFilterSheet(
                       sort = 'rating';
                       meal = 'all';
                       distanceKm = null;
-                      catalog.setCategory(null);
+                      clearCategory = true;
+                      resetEpoch++;
                     }),
                     child: const Text('Đặt lại'),
                   ),
@@ -107,7 +111,9 @@ Future<void> showCatalogFilterSheet(
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: sort,
+                initialValue: (sort == 'distance' && catalog.position == null)
+                    ? 'rating'
+                    : sort,
                 decoration: const InputDecoration(labelText: 'Sắp xếp theo'),
                 items: [
                   for (final e in {
@@ -151,6 +157,7 @@ Future<void> showCatalogFilterSheet(
               const SizedBox(height: 12),
               FilledButton(
                 onPressed: () {
+                  if (clearCategory) catalog.setCategory(null);
                   catalog.applyFilters(
                     budget: budget,
                     minRating: minRating,

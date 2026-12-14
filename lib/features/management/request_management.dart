@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/catalog_controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/session_controller.dart';
@@ -73,7 +76,12 @@ class _RequestManagementScreenState extends State<RequestManagementScreen> {
     });
     if (mounted) {
       setState(() => _busy = false);
-      if (ok) _reload();
+      if (ok) {
+        _reload();
+        if (approve) {
+          unawaited(context.read<CatalogController>().refresh());
+        }
+      }
     }
   }
 

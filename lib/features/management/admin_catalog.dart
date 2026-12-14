@@ -1,7 +1,10 @@
 import 'package:flutter/services.dart';
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/catalog_controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/session_controller.dart';
@@ -20,6 +23,7 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
   Map<String, String> _ownerNames = {};
   String _search = '', _filter = 'all';
   bool _busy = false;
+  int _dropdownVersion = 0;
 
   @override
   void initState() {
@@ -59,20 +63,33 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
     setState(() => _busy = true);
     final ok = await perform(context, action);
     if (mounted) {
-      setState(() => _busy = false);
-      if (ok) _reload();
+      setState(() {
+        _busy = false;
+        if (!ok) _dropdownVersion++;
+      });
+      if (ok) {
+        _reload();
+        if (widget.section != 'profiles') {
+          unawaited(context.read<CatalogController>().refresh());
+        }
+      }
     }
   }
 
   Future<void> _restaurant(Json? data) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         builder: (_) => RestaurantEditor(
           restaurant: data == null ? null : Restaurant(data),
         ),
       ),
     );
-    if (mounted) _reload();
+    if (mounted) {
+      _reload();
+      if (saved == true) {
+        unawaited(context.read<CatalogController>().refresh());
+      }
+    }
   }
 
   Future<void> _flag(Json data, String key) async {
@@ -132,6 +149,7 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
           'Cập nhật ${user['full_name']} thành ${roleLabel(nextRole)}, ${nextActive ? 'hoạt động' : 'bị khóa'}?',
         ) ||
         !mounted) {
+      if (mounted) setState(() => _dropdownVersion++);
       return;
     }
     await _run(() async {
@@ -150,7 +168,10 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => _CategoryEditor(category: current)),
     );
-    if (saved == true && mounted) _reload();
+    if (saved == true && mounted) {
+      _reload();
+      unawaited(context.read<CatalogController>().refresh());
+    }
   }
 
   Future<void> _deleteCategory(Json category) async {
@@ -560,6 +581,9 @@ class _AdminCatalogScreenState extends State<AdminCatalogScreen> {
                                     children: [
                                       Expanded(
                                         child: DropdownButtonFormField<String>(
+                                          key: ValueKey(
+                                            '${d['id']}-$role-$_dropdownVersion',
+                                          ),
                                           initialValue: role,
                                           isExpanded: true,
                                           decoration: const InputDecoration(

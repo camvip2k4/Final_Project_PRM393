@@ -110,5 +110,21 @@ void main() {
     expect(openDaysLabel([1, 2, 3, 4, 5, 6, 7]), 'Mở cả tuần');
     expect(openDaysLabel([1, 2, 3, 4, 5, 6]), 'Thứ 2 – Thứ 7');
     expect(readableError(StateError('Tệp quá lớn.')), 'Tệp quá lớn.');
+    expect(
+      readableError('PostgrestException: duplicate key 23505 restaurants_slug_key'),
+      contains('slug'),
+    );
+    expect(
+      readableError('PostgrestException: duplicate key 23505 reviews_user_id_restaurant_id_key'),
+      contains('đánh giá một lần'),
+    );
+    expect(
+      readableError('Self lockout forbidden'),
+      contains('quản trị viên cuối cùng'),
+    );
+    expect(
+      readableError('Last active admin protected'),
+      contains('quản trị viên cuối cùng'),
+    );
   });
 }
