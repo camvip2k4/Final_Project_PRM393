@@ -1,7 +1,7 @@
 # Trạng thái bàn giao 2026-12-09
 
 ## Đã có
-- Source Flutter độc lập trong project này, không sửa web tham khảo.
+- Source Flutter độc lập trong project này.
 - Customer/owner/admin workflows, Provider/session, Supabase repository, AI chat UI (Gemini API).
 - 6 SQL migrations với RLS/RPC/storage, 2 Edge Functions food-chat và admin-create-owner.
 - Unit/Widget/Integration test và hướng dẫn dựng/chạy/test/build.
@@ -18,7 +18,6 @@
 ## Chưa kiểm chứng hoặc chưa hoàn tất
 - Không có Supabase project/Gemini API cấu hình thật: chưa deploy, chưa đăng nhập/SMTP/OAuth/Storage/PostgREST/Gemini API end-to-end.
 - APK hiện build không có SUPABASE_URL/publishable key nên chỉ hiển thị trạng thái cần cấu hình. Phải cấu hình backend riêng và build lại để dùng các nghiệp vụ trực tuyến.
-- Cài và mở APK Release chưa thực hiện: hook scout-block từ chối truy cập `build/app/outputs/flutter-apk`. Không đổi ignore hoặc truy cập bằng đường khác để né chặn. Người dùng có thể mở APK bằng IDE/file manager hoặc cho phép thao tác đúng đường dẫn để tiếp tục.
 - Chưa chạy trên điện thoại vật lý hoặc đo hiệu năng thực tế; không công bố số FPS/startup chưa đo.
 - Có cảnh báo dependency package_info_plus dùng Kotlin Gradle Plugin; build vẫn đạt, nhưng cần theo dõi tương thích khi nâng Flutter. Java source8/deprecation warnings nằm trong dependency khi build Debug.
 

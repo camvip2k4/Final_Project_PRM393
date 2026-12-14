@@ -32,7 +32,7 @@ Không đặt Gemini API key hoặc Supabase service-role key trong Flutter, `co
 flutter analyze
 flutter test
 flutter test integration_test/app_test.dart -d emulator-5554
-flutter build apk --release
+flutter build apk --release --dart-define-from-file=config/local.json
 ```
 
 APK Release được tạo tại `build/app/outputs/flutter-apk/app-release.apk` sau khi build. Bản hiện tại dùng debug signing cho cài thử, không dùng để phát hành Google Play.
@@ -41,11 +41,10 @@ APK Release được tạo tại `build/app/outputs/flutter-apk/app-release.apk`
 
 ```text
 lib/                 Flutter UI, Provider, model và Repository
+assets/icon/         Logo ứng dụng HolaFood
 supabase/migrations/ PostgreSQL schema, RLS, RPC, storage policies
 supabase/functions/  Gemini food-chat và mời chủ quán
 supabase/tests/      Kiểm thử migration/policy bằng PostgreSQL WASM
 test/                Unit và Widget tests
 integration_test/    Android smoke test
 ```
-
-Web HolaFood trong thư mục `../Project/HolaFood` chỉ là nguồn tham khảo nghiệp vụ. Project này không sửa web và không dùng database/credential của web.

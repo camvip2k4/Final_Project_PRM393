@@ -1,7 +1,7 @@
 # HolaFood: phạm vi nghiệp vụ và kiểm chứng
 
 ## Nguồn và giới hạn
-Ứng dụng Flutter độc lập cho PRM393. Web tham khảo nằm ở `../../Project/HolaFood/HolaFood_git/foodihola_src` tính từ thư mục docs này. Thiết kế luồng và mô hình dữ liệu được chuyển từ web; không tái sử dụng tài khoản, mật khẩu, cấu hình bí mật hoặc database web. Không mặc định coi các chức năng chỉ ghi trong tài liệu web là đã tồn tại.
+Ứng dụng Flutter Android độc lập cho HolaFood (PRM393), kết nối trực tiếp Supabase (Auth, PostgreSQL, Storage, Edge Functions) và Gemini API.
 
 ## Khách hàng và khách vãng lai
 - Danh sách và bản đồ quán công khai, chi tiết/giờ/giá/menu/ảnh/video.

@@ -29,4 +29,4 @@ Profiles, categories, restaurants, restaurant_categories, restaurant_images, dis
 ## Bảo mật và vận hành
 Session lưu bằng FlutterSecureStorage, không SharedPreferences cho credential chính. Android tắt backup để tránh sao lưu phiên. Publishable Supabase key được phép có trong app; Gemini/service-role key chỉ nằm trên server. Chỉ thông tin catalog công khai và lịch sử cần thiết được gửi, không tự đính kèm hồ sơ/phone/email.
 
-Tạo admin đầu do người vận hành project riêng thực hiện; không có backdoor hoặc tài khoản mặc định. Mọi migration/data mutation trên database có dữ liệu cần backup trước. Source web tham khảo không bị sửa và không dùng secrets của web.
+Tạo admin đầu do người vận hành project riêng thực hiện; không có backdoor hoặc tài khoản mặc định. Mọi migration/data mutation trên database có dữ liệu cần backup trước.

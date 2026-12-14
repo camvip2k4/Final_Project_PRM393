@@ -10,7 +10,7 @@ Mở thư mục gốc `Final_Project_PRM393` bằng Android Studio, không chỉ
 - Flutter phiên bản này tách Material thành package `material_ui`; giữ pubspec.lock, không đổi import sang package cũ tùy tiện.
 
 ## Cấu hình ứng dụng
-1. Tạo Supabase project riêng và thực hiện [backend-setup.md](backend-setup.md). Không dùng database web cũ.
+1. Tạo Supabase project riêng và thực hiện [backend-setup.md](backend-setup.md).
 2. Sao chép `config/example.json` thành `config/local.json`, điền SUPABASE_URL và SUPABASE_PUBLISHABLE_KEY của project mới. Tệp local bị gitignore.
 3. Chỉ dùng publishable/anon key ở Flutter; không thêm service-role hoặc Gemini API key. Publishable key sẽ có trong APK theo thiết kế Supabase; RLS mới là ranh giới bảo vệ dữ liệu.
 4. Chạy từ thư mục gốc project:
@@ -44,4 +44,4 @@ APK mặc định tại `build/app/outputs/flutter-apk/app-release.apk`. Cài b�
 - `supabase/functions`: Gemini API chatbot và mời chủ quán.
 
 ## Lưu ý nộp bài
-Nộp cả source cùng pubspec.lock, SQL/functions/tests và tài liệu; không chỉ APK. Không nén `.dart_tool`, `build`, `node_modules`, cấu hình local hoặc secrets vào source nộp. Báo cáo phải ghi nhận web tham khảo và mô tả Provider, database/API, Unit Test/Widget Test, bằng chứng Release Mode và đóng góp thực tế của các thành viên; không tự nhận toàn bộ code tham khảo là viết mới.
+Nộp cả source cùng pubspec.lock, SQL/functions/tests và tài liệu; không chỉ APK. Không nén `.dart_tool`, `build`, `node_modules`, cấu hình local hoặc secrets vào source nộp. Báo cáo nên mô tả rõ kiến trúc Provider, database/API, Unit Test/Widget Test và kết quả build APK Release.

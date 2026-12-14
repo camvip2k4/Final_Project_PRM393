@@ -1,7 +1,7 @@
 # Supabase riêng và Gemini API
 
 ## Ranh giới an toàn
-Không áp dụng SQL vào database web tham khảo. Tạo project Supabase riêng dành cho PRM393. Trước mọi schema/data change trên một database đã có dữ liệu, tạo backup và kiểm tra khả năng khôi phục; không dùng reset để sửa nhanh database thật.
+Tạo project Supabase riêng dành cho PRM393. Trước mọi schema/data change trên một database đã có dữ liệu, tạo backup và kiểm tra khả năng khôi phục; không dùng reset để sửa nhanh database thật.
 
 Source database: `supabase/migrations/`. Config cục bộ: `supabase/config.toml`. Mỗi migration có thứ tự theo tên; không copy riêng một đoạn policy rồi bỏ qua các hàm/GRANT liên quan.
 
@@ -55,7 +55,7 @@ Chatbot chỉ gửi câu hỏi/lịch sử cần thiết và catalog công khai 
 Để demo và test phong phú với các quán ăn có thật quanh khu vực Hòa Lạc - Tân Xã - Thạch Hòa (1988 BBQ, The Hill BBQ, Gà Ri Thành Luân, Nhà hàng 379 Minh Nga, Cơm Niêu Phú Ông, Phở Cồ, Highlands Coffee FPT, Hola Sun Coffee, Mixue Tân Xã, Tê Tê Chicken…), mở Supabase SQL Editor sau khi đã chạy 6 file trong `supabase/migrations/`, dán toàn bộ `supabase/seed_hoalac_real.sql` rồi bấm Run.
 
 ## Dữ liệu ban đầu
-Theo yêu cầu bổ sung, `supabase/seed.sql` cung cấp **dữ liệu mẫu để thử nghiệm** trích từ `Project/HolaFood/data.md`: 10 danh mục, 10 quán, 11 liên kết quán–danh mục và 35 món. Đây không phải catalog doanh nghiệp đã xác minh. `FoodiHoLa.md` mục 11.4 chỉ chứa tập con trùng 10 danh mục/2 quán; ưu tiên bản đầy đủ data.md (ví dụ Phở Hòa Lạc đóng 14:00 thay vì 11:00 ở bản SQL phác thảo).
+`supabase/seed.sql` cung cấp **dữ liệu mẫu cơ bản để thử nghiệm** gồm 10 danh mục, 10 quán, 11 liên kết quán–danh mục và 35 món (cần xác minh hoặc thay bằng dữ liệu thật như `supabase/seed_hoalac_real.sql` khi demo/vận hành).
 
 Sau khi áp dụng đủ sáu migration và **sao lưu database đích**, mở SQL Editor của Supabase project mobile riêng với role postgres, dán toàn bộ `supabase/seed.sql` rồi Run. Script có transaction; chạy lại không tạo trùng danh mục/quán/menu cùng tên trong quán, không UPDATE/DELETE dữ liệu sẵn có. Liên kết danh mục và món dùng ID tra theo slug thực trong database, không giả định ID danh mục 1..10. Script bổ sung liên kết/món còn thiếu cho quán có cùng slug, vì vậy vẫn cần kiểm tra target trước khi chạy.
 

@@ -10,8 +10,6 @@ flutter test integration_test/app_test.dart -d emulator-5554
 flutter build apk --release
 ```
 
-Trên máy làm việc, các lệnh nặng được bọc bằng `ak host gate --` theo quy tắc host pressure. Máy khác không cần cài AgentKit để dùng Flutter.
-
 ### Backend không cần database thật
 Deno có thể chạy tạm qua npm; các lệnh đầu có thể tải runtime/dependency công khai. PGlite được pin phiên bản trong file test, không kết nối Supabase web hoặc database live.
 
