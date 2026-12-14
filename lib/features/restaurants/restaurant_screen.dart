@@ -486,6 +486,11 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
           final catName = r.categories.isNotEmpty
               ? '${r.categories.first['name']}'
               : r.name;
+          final overlayButtonStyle = IconButton.styleFrom(
+            backgroundColor: Colors.black.withValues(alpha: 0.55),
+            foregroundColor: Colors.white,
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
+          );
 
           return DefaultTabController(
             length: 3,
@@ -494,13 +499,21 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                 SliverAppBar(
                   expandedHeight: 240,
                   pinned: true,
+                  leading: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Center(
+                      child: IconButton(
+                        tooltip: 'Quay lại',
+                        style: overlayButtonStyle,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                      ),
+                    ),
+                  ),
                   actions: [
                     IconButton(
                       tooltip: fav ? 'Bỏ yêu thích' : 'Lưu yêu thích',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black.withValues(alpha: 0.35),
-                        foregroundColor: Colors.white,
-                      ),
+                      style: overlayButtonStyle,
                       onPressed: () {
                         if (!signedIn) {
                           message(context, 'Đăng nhập để lưu quán yêu thích.');
@@ -519,10 +532,7 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                     const SizedBox(width: 4),
                     IconButton(
                       tooltip: 'Chia sẻ quán',
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.black.withValues(alpha: 0.35),
-                        foregroundColor: Colors.white,
-                      ),
+                      style: overlayButtonStyle,
                       onPressed: () => _shareRestaurant(r),
                       icon: const Icon(Icons.share_outlined),
                     ),
@@ -700,15 +710,12 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                               OutlinedButton.icon(
                                 onPressed: () async {
                                   await Clipboard.setData(
-                                    ClipboardData(
-                                      text:
-                                          '${r.name}\n${r.address}\nhttps://www.google.com/maps/search/?api=1&query=${r.latitude},${r.longitude}',
-                                    ),
+                                    ClipboardData(text: _shareLink(r)),
                                   );
                                   if (context.mounted) {
                                     message(
                                       context,
-                                      'Đã sao chép thông tin quán.',
+                                      'Đã sao chép liên kết.',
                                     );
                                   }
                                 },
@@ -729,10 +736,15 @@ class _RestaurantScreenState extends State<RestaurantScreen> {
                   pinned: true,
                   delegate: _TabHeaderDelegate(
                     TabBar(
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      labelStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                       tabs: [
                         Tab(text: 'Thực đơn (${dishes.length})'),
                         Tab(
-                          text: 'Ảnh & Video (${r.images.length + videos.length})',
+                          text: 'Ảnh/Video (${r.images.length + videos.length})',
                         ),
                         Tab(text: 'Đánh giá (${approved.length})'),
                       ],

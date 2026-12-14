@@ -284,10 +284,13 @@ class _RestaurantEditorState extends State<RestaurantEditor> {
                 const Align(
                   alignment: Alignment.bottomRight,
                   child: ColoredBox(
-                    color: Colors.white,
+                    color: Colors.black54,
                     child: Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Text('© OpenStreetMap contributors'),
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      child: Text(
+                        '© OpenStreetMap contributors',
+                        style: TextStyle(color: Colors.white, fontSize: 11),
+                      ),
                     ),
                   ),
                 ),
